@@ -1,1 +1,2 @@
-// TODO: 渲染棋盘与棋格状态
+export { createBattlefield } from '../three/battlefield';
+export type { Battlefield } from '../three/battlefield';

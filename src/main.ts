@@ -1,1 +1,4 @@
-// TODO: 初始化前端应用入口
+import './style.css';
+import { initializeBattlefield } from './ui/interactions';
+
+initializeBattlefield();

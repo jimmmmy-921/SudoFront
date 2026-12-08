@@ -1,1 +1,4 @@
-// TODO: 定义英雄内容与英雄能力
+export const HERO = {
+  name: '远征统领',
+  profession: 'hero',
+} as const;
