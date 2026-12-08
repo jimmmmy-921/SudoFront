@@ -2,26 +2,30 @@
 'use strict';
 
 const SudoFront = globalThis.SudoFront;
-const { AmbientLight, BoxGeometry, CircleGeometry, Color, DirectionalLight, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, OrthographicCamera, PCFSoftShadowMap, PlaneGeometry, Raycaster, Scene, SRGBColorSpace, Vector2, WebGLRenderer } = globalThis.THREE;
-const { BOARD_SIZE, checkPlacement, createUnitModel, disposeMaterial } = SudoFront;
+const { AmbientLight, BoxGeometry, CircleGeometry, Color, DirectionalLight, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PCFSoftShadowMap, PerspectiveCamera, PlaneGeometry, Raycaster, Scene, SRGBColorSpace, Vector2, WebGLRenderer } = globalThis.THREE;
+const { BOARD_SIZE, BOX_SIZE, checkPlacement, createUnitModel, disposeMaterial } = SudoFront;
 
 const BOARD_COLOR = '#e9ebec';
 const TILE_SIZE = 0.94;
 const BOARD_TOP = 0.25;
-function createBattlefield(container, onCellActivate) {
+const MIN_PITCH = 15 * Math.PI / 180;
+const MAX_PITCH = 75 * Math.PI / 180;
+const PITCH_PER_PIXEL = Math.PI / 1800;
+function createBattlefield(container, onCellActivate, onCellHover, portraitCanvas) {
     const scene = new Scene();
     scene.background = new Color(BOARD_COLOR);
-    const camera = new OrthographicCamera(-3.8, 3.8, 3.8, -3.8, 0.1, 2000);
+    const camera = new PerspectiveCamera(35, 1, 0.1, 2000);
     const targetHeight = 0.35;
     const cameraDistance = 11;
-    const orbitRadius = cameraDistance / Math.SQRT2;
     let azimuth = Math.atan2(5.2, 6.2);
+    let pitch = Math.PI / 4;
     camera.up.set(0, 0, 1);
     function updateCamera() {
+        const horizontalDistance = cameraDistance * Math.cos(pitch);
         camera.position.set(
-            orbitRadius * Math.sin(azimuth),
-            -orbitRadius * Math.cos(azimuth),
-            targetHeight + orbitRadius
+            horizontalDistance * Math.sin(azimuth),
+            -horizontalDistance * Math.cos(azimuth),
+            targetHeight + cameraDistance * Math.sin(pitch)
         );
         camera.lookAt(0, 0, targetHeight);
     }
@@ -34,7 +38,7 @@ function createBattlefield(container, onCellActivate) {
     renderer.domElement.className = 'battlefield-canvas';
     renderer.domElement.tabIndex = 0;
     renderer.domElement.setAttribute('role', 'application');
-    renderer.domElement.setAttribute('aria-label', '4 乘 4 战斗场地。拖动旋转视角，点击格子放置单位；也可使用方向键移动格子，按回车放置。');
+    renderer.domElement.setAttribute('aria-label', '4 乘 4 战斗场地。水平拖动旋转视角，滚动鼠标滚轮调整俯仰角（15 到 75 度），点击格子放置单位；也可使用方向键移动格子，按回车放置。');
     renderer.domElement.setAttribute('aria-keyshortcuts', 'ArrowUp ArrowDown ArrowLeft ArrowRight Enter');
     container.replaceChildren(renderer.domElement);
     scene.add(new AmbientLight('#ffffff', 1.1));
@@ -87,15 +91,6 @@ function createBattlefield(container, onCellActivate) {
             indicatorLayer.add(indicator);
         }
     }
-    const dividerMaterial = new MeshStandardMaterial({
-        color: '#ffffff',
-        roughness: 0.9,
-    });
-    const verticalDivider = new Mesh(new BoxGeometry(0.035, 0.018, 4.02), dividerMaterial);
-    verticalDivider.position.set(0, BOARD_TOP + 0.008, 0);
-    const horizontalDivider = new Mesh(new BoxGeometry(4.02, 0.018, 0.035), dividerMaterial);
-    horizontalDivider.position.set(0, BOARD_TOP + 0.008, 0);
-    boardRoot.add(verticalDivider, horizontalDivider);
     const invalidMarker = new Group();
     for (const angle of [-Math.PI / 4, Math.PI / 4]) {
         const bar = new Mesh(
@@ -109,18 +104,38 @@ function createBattlefield(container, onCellActivate) {
     indicatorLayer.add(invalidMarker);
     const raycaster = new Raycaster();
     const pointer = new Vector2();
+    const portraitScene = new Scene();
+    portraitScene.add(new AmbientLight('#ffffff', 1.5));
+    const portraitLight = new DirectionalLight('#ffffff', 2);
+    portraitLight.position.set(-3, 5, 4);
+    portraitScene.add(portraitLight);
+    const portraitCamera = new PerspectiveCamera(35, 1, 0.1, 100);
+    portraitCamera.position.set(2.7, 2.3, 4);
+    portraitCamera.lookAt(0, 0.58, 0);
+    let portraitRenderer = null;
+    let portraitModel = null;
     let board = Array.from({ length: BOARD_SIZE }, () => Array.from({ length: BOARD_SIZE }, () => null));
     let selection = 'warrior';
     let focusedCell = { row: 0, col: 0 };
+    let hoveredCell = null;
+    let selectedCell = null;
     function refreshTiles() {
         tileMeshes.forEach((tile, index) => {
             const { row, col } = tile.userData.position;
             const unit = board[row][col];
             const material = tile.material;
             const result = checkPlacement(board, selection, { row, col });
-            const isFocused = focusedCell.row === row && focusedCell.col === col;
-            material.emissive.set(isFocused ? '#286a9c' : '#000000');
-            material.emissiveIntensity = isFocused ? 0.12 : 0;
+            const isHovered = hoveredCell && (
+                hoveredCell.row === row ||
+                hoveredCell.col === col ||
+                Math.floor(hoveredCell.row / BOX_SIZE) === Math.floor(row / BOX_SIZE) &&
+                Math.floor(hoveredCell.col / BOX_SIZE) === Math.floor(col / BOX_SIZE)
+            );
+            const isSelected = selectedCell && selectedCell.row === row && selectedCell.col === col;
+            const isFocused = focusedCell.row === row && focusedCell.col === col &&
+                document.activeElement === renderer.domElement;
+            material.emissive.set(isHovered || isSelected || isFocused ? '#286a9c' : '#000000');
+            material.emissiveIntensity = isSelected ? 0.28 : (isHovered ? 0.16 : (isFocused ? 0.12 : 0));
             indicators[index].visible = !unit && result.valid;
         });
         renderer.render(scene, camera);
@@ -150,21 +165,47 @@ function createBattlefield(container, onCellActivate) {
     }
     function addUnit(unit, position) {
         const model = createUnitModel(unit.profession);
-        model.traverse((object) => {
-            if (!(object instanceof Mesh))
-                return;
-            for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
-                material.color.set(unit.faction === 'enemy' ? '#802d35' : '#2469a6');
-                material.metalness = 0;
-                material.roughness = 0.85;
-            }
-        });
+        colorModel(model, unit.faction);
         model.position.set(position.col - 1.5, BOARD_TOP - 0.045, position.row - 1.5);
         model.scale.setScalar(unit.profession === 'hero' && unit.faction === 'player' ? 0.525 : 0.5);
         if (unit.faction === 'enemy') {
             model.rotation.y = Math.PI;
         }
         unitLayer.add(model);
+    }
+    function colorModel(model, faction) {
+        model.traverse((object) => {
+            if (!(object instanceof Mesh))
+                return;
+            for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
+                material.color.set(faction === 'enemy' ? '#802d35' : '#2469a6');
+                material.metalness = 0;
+                material.roughness = 0.85;
+            }
+        });
+    }
+    function renderPortrait(profession, faction) {
+        if (!portraitRenderer)
+            portraitRenderer = new WebGLRenderer({ canvas: portraitCanvas, antialias: true, alpha: true });
+        const { width, height } = portraitCanvas.getBoundingClientRect();
+        if (!width || !height)
+            return;
+        portraitRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        portraitRenderer.setSize(width, height, false);
+        if (portraitModel) {
+            portraitModel.traverse((object) => {
+                if (!(object instanceof Mesh))
+                    return;
+                object.geometry.dispose();
+                disposeMaterial(object.material);
+            });
+            portraitScene.remove(portraitModel);
+        }
+        portraitModel = createUnitModel(profession);
+        colorModel(portraitModel, faction);
+        portraitModel.rotation.y = faction === 'enemy' ? Math.PI : 0;
+        portraitScene.add(portraitModel);
+        portraitRenderer.render(portraitScene, portraitCamera);
     }
     function cellFromPointer(event) {
         const rect = renderer.domElement.getBoundingClientRect();
@@ -187,20 +228,30 @@ function createBattlefield(container, onCellActivate) {
             if (distance > 5)
                 activePointer.dragged = true;
             if (activePointer.dragged) {
+                hoveredCell = null;
                 azimuth -= (event.clientX - activePointer.lastX) * 0.008;
                 updateCamera();
                 invalidMarker.visible = false;
-                renderer.render(scene, camera);
+                onCellHover(null, event);
+                refreshTiles();
             }
             activePointer.lastX = event.clientX;
             return;
         }
         const position = cellFromPointer(event);
-        if (!position)
+        if (!position) {
+            if (hoveredCell) {
+                hoveredCell = null;
+                onCellHover(null, event);
+                refreshTiles();
+            }
             return;
+        }
         if (position.row !== focusedCell.row || position.col !== focusedCell.col)
             invalidMarker.visible = false;
+        hoveredCell = position;
         focusedCell = position;
+        onCellHover(position, event);
         refreshTiles();
     }
     function handlePointerDown(event) {
@@ -230,12 +281,36 @@ function createBattlefield(container, onCellActivate) {
             return;
         invalidMarker.visible = false;
         focusedCell = position;
+        hoveredCell = position;
         refreshTiles();
         onCellActivate(position);
+        onCellHover(position, event);
     }
     function handlePointerCancel(event) {
-        if (activePointer && event.pointerId === activePointer.id)
+        if (activePointer && event.pointerId === activePointer.id) {
             activePointer = null;
+            hoveredCell = null;
+            onCellHover(null, event);
+            refreshTiles();
+        }
+    }
+    function handlePointerLeave(event) {
+        if (event.relatedTarget instanceof Element && event.relatedTarget.closest('.unit-tooltip'))
+            return;
+        hoveredCell = null;
+        onCellHover(null, event);
+        refreshTiles();
+    }
+    function handleWheel(event) {
+        event.preventDefault();
+        const deltaMultiplier = event.deltaMode === 1 ? 16 :
+            event.deltaMode === 2 ? renderer.domElement.clientHeight : 1;
+        pitch = Math.max(MIN_PITCH, Math.min(
+            MAX_PITCH,
+            pitch + event.deltaY * deltaMultiplier * PITCH_PER_PIXEL
+        ));
+        updateCamera();
+        renderer.render(scene, camera);
     }
     function handleKeyDown(event) {
         const offsets = {
@@ -252,7 +327,7 @@ function createBattlefield(container, onCellActivate) {
                 row: Math.max(0, Math.min(BOARD_SIZE - 1, focusedCell.row + offset.row)),
                 col: Math.max(0, Math.min(BOARD_SIZE - 1, focusedCell.col + offset.col)),
             };
-            renderer.domElement.setAttribute('aria-label', `第 ${focusedCell.row + 1} 行第 ${focusedCell.col + 1} 列。使用方向键移动格子，按回车放置选中的单位。`);
+            renderer.domElement.setAttribute('aria-label', `第 ${focusedCell.row + 1} 行第 ${focusedCell.col + 1} 列。水平拖动旋转视角，滚动鼠标滚轮调整俯仰角（15 到 75 度）；使用方向键移动格子，按回车放置选中的单位。`);
             refreshTiles();
         }
         else if (event.key === 'Enter' || event.key === ' ') {
@@ -264,16 +339,13 @@ function createBattlefield(container, onCellActivate) {
     renderer.domElement.addEventListener('pointerdown', handlePointerDown);
     renderer.domElement.addEventListener('pointerup', handlePointerUp);
     renderer.domElement.addEventListener('pointercancel', handlePointerCancel);
+    renderer.domElement.addEventListener('pointerleave', handlePointerLeave);
+    renderer.domElement.addEventListener('wheel', handleWheel, { passive: false });
     renderer.domElement.addEventListener('keydown', handleKeyDown);
     function resize() {
         const width = Math.max(container.clientWidth, 1);
         const height = Math.max(container.clientHeight, 1);
-        const halfHeight = 3.55 * Math.max(1, height / width);
-        const halfWidth = halfHeight * (width / height);
-        camera.left = -halfWidth;
-        camera.right = halfWidth;
-        camera.top = halfHeight;
-        camera.bottom = -halfHeight;
+        camera.aspect = width / height;
         camera.updateProjectionMatrix();
         renderer.setSize(width, height, false);
         renderer.render(scene, camera);
@@ -283,6 +355,11 @@ function createBattlefield(container, onCellActivate) {
     resize();
     return {
         updateBoard,
+        setSelectedCell(position) {
+            selectedCell = position;
+            refreshTiles();
+        },
+        renderPortrait,
         setSelection(profession) {
             selection = profession;
             invalidMarker.visible = false;
@@ -303,7 +380,18 @@ function createBattlefield(container, onCellActivate) {
             renderer.domElement.removeEventListener('pointerdown', handlePointerDown);
             renderer.domElement.removeEventListener('pointerup', handlePointerUp);
             renderer.domElement.removeEventListener('pointercancel', handlePointerCancel);
+            renderer.domElement.removeEventListener('pointerleave', handlePointerLeave);
+            renderer.domElement.removeEventListener('wheel', handleWheel);
             renderer.domElement.removeEventListener('keydown', handleKeyDown);
+            if (portraitModel) {
+                portraitModel.traverse((object) => {
+                    if (!(object instanceof Mesh))
+                        return;
+                    object.geometry.dispose();
+                    disposeMaterial(object.material);
+                });
+            }
+            portraitRenderer?.dispose();
             clearLayer(unitLayer);
             clearLayer(boardRoot);
             clearLayer(indicatorLayer);

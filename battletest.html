@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SudoFront · 战场部署</title>
+    <link rel="stylesheet" href="src/style.css" />
+  </head>
+  <body>
+    <main class="battle-layout">
+      <div id="battlefield" class="battlefield-stage"></div>
+      <section class="enemy-panel" aria-label="添加敌方单位">
+        <div id="enemy-options" class="unit-options enemy-options" role="group" aria-label="选择敌方单位职业"></div>
+        <button id="clear-battlefield" class="clear-battlefield" type="button">清空战场</button>
+      </section>
+      <div id="unit-options" class="unit-options" role="group" aria-label="选择我方单位职业"></div>
+      <div id="unit-tooltip" class="unit-tooltip" hidden role="group" aria-label="单位信息">
+        <div class="unit-tooltip-line"><span>职业</span><span id="unit-tooltip-profession"></span></div>
+        <div class="unit-tooltip-line"><span>阵营</span><span id="unit-tooltip-faction"></span></div>
+        <div class="unit-tooltip-line"><span>战斗力</span><span id="unit-tooltip-power"></span></div>
+      </div>
+      <aside id="unit-drawer" class="unit-drawer" hidden aria-label="单位详情">
+        <canvas id="unit-portrait" class="unit-portrait" aria-label="单位 3D 头像"></canvas>
+        <div class="unit-drawer-line"><span>职业</span><span id="drawer-profession"></span></div>
+        <div class="unit-drawer-line"><span>阵营</span><span id="drawer-faction"></span></div>
+        <label class="unit-drawer-power">
+          <span>战斗力</span>
+          <input id="drawer-power" type="number" step="any" />
+        </label>
+      </aside>
+      <div id="feedback" class="visually-hidden" role="status" aria-live="polite"></div>
+    </main>
+    <script src="vendor/three.js"></script>
+    <script src="src/domain/board.js"></script>
+    <script src="src/content/units.js"></script>
+    <script src="src/three/models/parts.js"></script>
+    <script src="src/three/models/warrior.js"></script>
+    <script src="src/three/models/assassin.js"></script>
+    <script src="src/three/models/mage.js"></script>
+    <script src="src/three/models/special.js"></script>
+    <script src="src/three/models/hero.js"></script>
+    <script src="src/three/models/index.js"></script>
+    <script src="src/three/battlefield.js"></script>
+    <script src="src/ui/interactions.js"></script>
+  </body>
+</html>

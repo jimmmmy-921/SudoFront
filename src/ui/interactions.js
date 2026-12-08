@@ -7,27 +7,71 @@ const { DEMO_ENEMIES, PROFESSIONS, getProfession, createEmptyBoard, checkPlaceme
 function initializeBattlefield() {
     const battlefieldElement = document.querySelector('#battlefield');
     const optionsElement = document.querySelector('#unit-options');
+    const enemyOptionsElement = document.querySelector('#enemy-options');
+    const clearButton = document.querySelector('#clear-battlefield');
     const feedbackElement = document.querySelector('#feedback');
-    if (!battlefieldElement || !optionsElement || !feedbackElement) {
+    const tooltipElement = document.querySelector('#unit-tooltip');
+    const tooltipProfession = document.querySelector('#unit-tooltip-profession');
+    const tooltipFaction = document.querySelector('#unit-tooltip-faction');
+    const tooltipPower = document.querySelector('#unit-tooltip-power');
+    const drawerElement = document.querySelector('#unit-drawer');
+    const portraitCanvas = document.querySelector('#unit-portrait');
+    const drawerProfession = document.querySelector('#drawer-profession');
+    const drawerFaction = document.querySelector('#drawer-faction');
+    const drawerPower = document.querySelector('#drawer-power');
+    if (!battlefieldElement || !optionsElement || !enemyOptionsElement || !clearButton ||
+        !feedbackElement || !tooltipElement || !tooltipProfession || !tooltipFaction ||
+        !tooltipPower || !drawerElement || !portraitCanvas || !drawerProfession ||
+        !drawerFaction || !drawerPower) {
         throw new Error('Battlefield interface is missing required elements.');
     }
 
     const board = createEmptyBoard();
     DEMO_ENEMIES.forEach(({ row, col, profession }, index) => {
-        board[row][col] = { id: `enemy-${index}`, profession, faction: 'enemy' };
+        board[row][col] = { id: `enemy-${index}`, profession, faction: 'enemy', power: 0 };
     });
     let selection = 'warrior';
+    let selectedFaction = 'player';
     let heroPlaced = false;
     let unitSequence = 0;
+    let selectedPosition = null;
+    let hoveredUnit = null;
+    let battlefield;
+
+    function clearUnitSelection() {
+        selectedPosition = null;
+        drawerElement.hidden = true;
+        battlefield.setSelectedCell(null);
+    }
+
+    function selectUnit(position) {
+        const unit = board[position.row][position.col];
+        selectedPosition = { ...position };
+        drawerProfession.textContent = getProfession(unit.profession).name;
+        drawerFaction.textContent = unit.faction === 'enemy' ? '敌方' : '我方';
+        drawerPower.value = String(unit.power);
+        drawerElement.hidden = false;
+        battlefield.setSelectedCell(selectedPosition);
+        battlefield.renderPortrait(unit.profession, unit.faction);
+    }
 
     function updateOptions() {
-        optionsElement.querySelectorAll('[data-profession]').forEach((button) => {
-            button.setAttribute('aria-pressed', String(button.dataset.profession === selection));
-            button.disabled = button.dataset.profession === 'hero' && heroPlaced;
-        });
+        for (const [element, faction] of [[optionsElement, 'player'], [enemyOptionsElement, 'enemy']]) {
+            element.querySelectorAll('[data-profession]').forEach((button) => {
+                button.setAttribute('aria-pressed', String(
+                    button.dataset.profession === selection && faction === selectedFaction
+                ));
+                button.disabled = faction === 'player' && button.dataset.profession === 'hero' && heroPlaced;
+            });
+        }
     }
 
     function onCellActivate(position) {
+        if (board[position.row][position.col]) {
+            selectUnit(position);
+            return;
+        }
+        clearUnitSelection();
         const result = checkPlacement(board, selection, position);
         if (!result.valid) {
             feedbackElement.textContent = `第 ${position.row + 1} 行、第 ${position.col + 1} 列：${result.reason}`;
@@ -35,37 +79,89 @@ function initializeBattlefield() {
             return;
         }
         board[position.row][position.col] = {
-            id: `player-${unitSequence++}`,
+            id: `${selectedFaction}-placed-${unitSequence++}`,
             profession: selection,
-            faction: 'player',
+            faction: selectedFaction,
+            power: 0,
         };
-        feedbackElement.textContent = `${getProfession(selection).name}已部署到第 ${position.row + 1} 行、第 ${position.col + 1} 列。`;
-        if (selection === 'hero') {
+        const factionName = selectedFaction === 'enemy' ? '敌方' : '我方';
+        feedbackElement.textContent = `${factionName}${getProfession(selection).name}已部署到第 ${position.row + 1} 行、第 ${position.col + 1} 列。`;
+        if (selection === 'hero' && selectedFaction === 'player') {
             heroPlaced = true;
             selection = 'warrior';
+            selectedFaction = 'player';
             battlefield.setSelection(selection);
         }
         battlefield.updateBoard(board);
         updateOptions();
     }
 
-    PROFESSIONS.forEach((profession) => {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'unit-option';
-        button.dataset.profession = profession.id;
-        button.textContent = profession.name;
-        button.addEventListener('click', () => {
-            selection = profession.id;
-            battlefield.setSelection(selection);
-            updateOptions();
-            feedbackElement.textContent = `${profession.name}已选中。`;
+    function addProfessionOptions(element, faction) {
+        PROFESSIONS.forEach((profession) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'unit-option';
+            button.dataset.profession = profession.id;
+            button.textContent = profession.name;
+            button.setAttribute('aria-label', `选择${faction === 'enemy' ? '敌方' : '我方'}${profession.name}`);
+            button.addEventListener('click', () => {
+                selection = profession.id;
+                selectedFaction = faction;
+                battlefield.setSelection(selection);
+                updateOptions();
+                feedbackElement.textContent = `${faction === 'enemy' ? '敌方' : '我方'}${profession.name}已选中，点击空格放置。`;
+            });
+            element.append(button);
         });
-        optionsElement.append(button);
-    });
+    }
 
-    const battlefield = createBattlefield(battlefieldElement, onCellActivate);
+    function showUnitTooltip(position, event) {
+        const unit = position && board[position.row][position.col];
+        if (!unit) {
+            hoveredUnit = null;
+            tooltipElement.hidden = true;
+            return;
+        }
+        hoveredUnit = unit;
+        tooltipProfession.textContent = getProfession(unit.profession).name;
+        tooltipFaction.textContent = unit.faction === 'enemy' ? '敌方' : '我方';
+        tooltipPower.textContent = String(unit.power);
+        tooltipElement.hidden = false;
+        const maxLeft = Math.max(8, window.innerWidth - tooltipElement.offsetWidth - 8);
+        const maxTop = Math.max(8, window.innerHeight - tooltipElement.offsetHeight - 8);
+        tooltipElement.style.left = `${Math.max(8, Math.min(event.clientX + 14, maxLeft))}px`;
+        tooltipElement.style.top = `${Math.max(8, Math.min(event.clientY + 14, maxTop))}px`;
+    }
+
+    addProfessionOptions(enemyOptionsElement, 'enemy');
+    addProfessionOptions(optionsElement, 'player');
+    battlefield = createBattlefield(battlefieldElement, onCellActivate, showUnitTooltip, portraitCanvas);
     battlefield.updateBoard(board);
+    clearButton.addEventListener('click', () => {
+        board.forEach((row) => row.fill(null));
+        heroPlaced = false;
+        clearUnitSelection();
+        hoveredUnit = null;
+        tooltipElement.hidden = true;
+        battlefield.updateBoard(board);
+        updateOptions();
+        feedbackElement.textContent = '战场已清空。';
+    });
+    drawerPower.addEventListener('change', () => {
+        if (!selectedPosition)
+            return;
+        const unit = board[selectedPosition.row][selectedPosition.col];
+        const value = drawerPower.valueAsNumber;
+        if (!Number.isFinite(value)) {
+            drawerPower.value = String(unit.power);
+            feedbackElement.textContent = '请输入有效数值。';
+            return;
+        }
+        unit.power = value;
+        if (hoveredUnit === unit)
+            tooltipPower.textContent = String(value);
+        feedbackElement.textContent = `单位战斗力已更新为 ${value}。`;
+    });
     updateOptions();
 }
 
