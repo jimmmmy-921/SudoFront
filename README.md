@@ -1,10 +1,10 @@
 # SudoFront
 
-4×4 战斗场地的 Three.js 部署演练。选择军团或英雄后点击格子；放置校验会检查格子占用，以及行、列和 2×2 宫内的职业重复（敌我统一计算）。
+4×4 战斗场地的 Three.js 部署演练。选择职业或英雄后点击格子放置，按住鼠标水平拖动可在固定 45° 俯角下旋转视角；放置校验会检查格子占用，以及行、列和 2×2 宫内的职业重复（敌我统一计算）。战场获得焦点时也可用方向键选格、回车放置。
 
 ## 直接打开
 
-双击 [index.html](./index.html) 即可打开战斗场地，无需安装依赖、联网或启动服务器。保持项目目录中的文件相对位置不变。
+[index.html](./index.html) 是游戏入口，当前为空白。双击 [battlemvp.html](./battlemvp.html) 可打开现有战斗场地，无需安装依赖、联网或启动服务器。保持项目目录中的文件相对位置不变。
 
 ## 项目结构
 
@@ -15,7 +15,7 @@
 - [src/ui/interactions.js](./src/ui/interactions.js)：界面和操作。
 - [vendor/three.js](./vendor/three.js)：本地 Three.js r180，许可见 [THREE-LICENSE.txt](./vendor/THREE-LICENSE.txt)。
 
-可直接修改以上文件，保存后刷新浏览器即可。`index.html` 按依赖顺序加载脚本。
+可直接修改以上文件，保存后刷新浏览器即可。`battlemvp.html` 按依赖顺序加载脚本。
 
 ## 规则测试
 
