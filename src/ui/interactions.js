@@ -2,13 +2,15 @@
 'use strict';
 
 const SudoFront = globalThis.SudoFront;
-const { DEMO_ENEMIES, PROFESSIONS, getProfession, createEmptyBoard, checkPlacement, createBattlefield } = SudoFront;
+const { DEMO_ENEMIES, PROFESSIONS, getProfession, createEmptyBoard, checkPlacement, settleBattle, createBattlefield } = SudoFront;
 
 function initializeBattlefield() {
     const battlefieldElement = document.querySelector('#battlefield');
     const optionsElement = document.querySelector('#unit-options');
     const enemyOptionsElement = document.querySelector('#enemy-options');
     const clearButton = document.querySelector('#clear-battlefield');
+    const settleButton = document.querySelector('#settle-battlefield');
+    const logEntries = document.querySelector('#battle-log-entries');
     const feedbackElement = document.querySelector('#feedback');
     const tooltipElement = document.querySelector('#unit-tooltip');
     const tooltipProfession = document.querySelector('#unit-tooltip-profession');
@@ -20,13 +22,14 @@ function initializeBattlefield() {
     const drawerFaction = document.querySelector('#drawer-faction');
     const drawerPower = document.querySelector('#drawer-power');
     if (!battlefieldElement || !optionsElement || !enemyOptionsElement || !clearButton ||
+        !settleButton || !logEntries ||
         !feedbackElement || !tooltipElement || !tooltipProfession || !tooltipFaction ||
         !tooltipPower || !drawerElement || !portraitCanvas || !drawerProfession ||
         !drawerFaction || !drawerPower) {
         throw new Error('Battlefield interface is missing required elements.');
     }
 
-    const board = createEmptyBoard();
+    let board = createEmptyBoard();
     DEMO_ENEMIES.forEach(({ row, col, profession }, index) => {
         board[row][col] = { id: `enemy-${index}`, profession, faction: 'enemy', power: 0 };
     });
@@ -146,6 +149,22 @@ function initializeBattlefield() {
         battlefield.updateBoard(board);
         updateOptions();
         feedbackElement.textContent = '战场已清空。';
+    });
+    settleButton.addEventListener('click', () => {
+        const result = settleBattle(board);
+        board = result.board;
+        clearUnitSelection();
+        hoveredUnit = null;
+        tooltipElement.hidden = true;
+        battlefield.updateBoard(board);
+        updateOptions();
+        result.logs.forEach((message) => {
+            const entry = document.createElement('p');
+            entry.className = 'battle-log-entry';
+            entry.textContent = message;
+            logEntries.append(entry);
+        });
+        feedbackElement.textContent = result.victory ? '结算完成，战斗胜利。' : '结算完成，仍有敌方单位。';
     });
     drawerPower.addEventListener('change', () => {
         if (!selectedPosition)

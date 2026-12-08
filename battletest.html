@@ -11,9 +11,16 @@
       <div id="battlefield" class="battlefield-stage"></div>
       <section class="enemy-panel" aria-label="添加敌方单位">
         <div id="enemy-options" class="unit-options enemy-options" role="group" aria-label="选择敌方单位职业"></div>
-        <button id="clear-battlefield" class="clear-battlefield" type="button">清空战场</button>
+        <div class="battle-actions">
+          <button id="clear-battlefield" class="clear-battlefield" type="button">清空战场</button>
+          <button id="settle-battlefield" class="clear-battlefield" type="button">结算</button>
+        </div>
       </section>
       <div id="unit-options" class="unit-options" role="group" aria-label="选择我方单位职业"></div>
+      <aside class="battle-log" aria-label="结算日志">
+        <div class="battle-log-title">结算日志</div>
+        <div id="battle-log-entries" class="battle-log-entries" aria-live="polite"></div>
+      </aside>
       <div id="unit-tooltip" class="unit-tooltip" hidden role="group" aria-label="单位信息">
         <div class="unit-tooltip-line"><span>职业</span><span id="unit-tooltip-profession"></span></div>
         <div class="unit-tooltip-line"><span>阵营</span><span id="unit-tooltip-faction"></span></div>
@@ -32,6 +39,7 @@
     </main>
     <script src="vendor/three.js"></script>
     <script src="src/domain/board.js"></script>
+    <script src="src/domain/settlement.js"></script>
     <script src="src/content/units.js"></script>
     <script src="src/three/models/parts.js"></script>
     <script src="src/three/models/warrior.js"></script>
