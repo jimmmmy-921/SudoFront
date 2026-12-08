@@ -4,19 +4,21 @@
 
 ## 直接打开
 
-双击 [battlefield.html](./battlefield.html) 即可打开战斗场地，无需安装依赖或启动服务器。
-这是由项目源码生成的独立文件；修改源码后，需要重新生成：
+双击 [index.html](./index.html) 即可打开战斗场地，无需安装依赖、联网或启动服务器。保持项目目录中的文件相对位置不变。
 
-```powershell
-npm install
-npm run build:standalone
-```
+## 项目结构
 
-## 开发
+- [src/domain/board.js](./src/domain/board.js)：棋盘与放置规则。
+- [src/content/units.js](./src/content/units.js)：职业和演练单位。
+- [src/three/battlefield.js](./src/three/battlefield.js)：战场渲染。
+- [src/three/models/](./src/three/models/)：各职业和英雄的独立模型。
+- [src/ui/interactions.js](./src/ui/interactions.js)：界面和操作。
+- [vendor/three.js](./vendor/three.js)：本地 Three.js r180，许可见 [THREE-LICENSE.txt](./vendor/THREE-LICENSE.txt)。
 
-- `npm install`
-- `npm run dev`
-- `npm test`
-- `npm run typecheck`
+可直接修改以上文件，保存后刷新浏览器即可。`index.html` 按依赖顺序加载脚本。
 
-军团和英雄的 Three.js 程序化模型分别保存在 [src/three/models/](./src/three/models/) 下。
+## 规则测试
+
+安装 Node.js 后，可以在项目目录运行 `node --test tests/placement.test.cjs`；运行游戏本身不需要 Node.js。
+
+当前为放置演练，尚未实现回合、战斗结算和胜负流程。
