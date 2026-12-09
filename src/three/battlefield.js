@@ -166,8 +166,9 @@ function createBattlefield(container, onCellActivate, onCellHover, portraitCanva
     function addUnit(unit, position) {
         const model = createUnitModel(unit.profession);
         colorModel(model, unit.faction);
-        model.position.set(position.col - 1.5, BOARD_TOP - 0.045, position.row - 1.5);
-        model.scale.setScalar(unit.profession === 'hero' && unit.faction === 'player' ? 0.525 : 0.5);
+        const scale = unit.profession === 'hero' && unit.faction === 'player' ? 0.525 : 0.5;
+        model.position.set(position.col - 1.5, BOARD_TOP - 0.09 * scale, position.row - 1.5);
+        model.scale.setScalar(scale);
         if (unit.faction === 'enemy') {
             model.rotation.y = Math.PI;
         }

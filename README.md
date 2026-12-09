@@ -4,8 +4,11 @@
 
 ## 直接打开
 
-[index.html](./index.html) 是游戏入口，当前为空白。双击 [battlemvp.html](./battlemvp.html) 可打开现有战斗场地，无需安装依赖、联网或启动服务器。保持项目目录中的文件相对位置不变。
+[index.html](./index.html) 是游戏入口，当前为空白。双击 [battletest.html](./battletest.html) 可打开现有战斗场地，无需安装依赖、联网或启动服务器。保持项目目录中的文件相对位置不变。
 
+战场上的结算日志默认收起，可点击标题展开或收起。点击“职业建模”进入模型展示页，选择职业并拖动或使用方向键旋转视角。
+
+各模型使用 `THREE.Bone` 构建骨架，提供 `hips`、`torso`、`head`、左右 `arm`、`elbow`、`hand`、`leg`、`knee` 和 `foot` 命名骨骼（例如 `left-arm`），可通过 `getObjectByName` 获取骨骼并设置其 `rotation`；装备随对应手部移动。模型由附着在骨骼上的独立刚性部件组成，不使用蒙皮变形；默认保持静止，不创建或自动播放动画。
 ## 项目结构
 
 - [src/domain/board.js](./src/domain/board.js)：棋盘与放置规则。
@@ -15,7 +18,7 @@
 - [src/ui/interactions.js](./src/ui/interactions.js)：界面和操作。
 - [vendor/three.js](./vendor/three.js)：本地 Three.js r180，许可见 [THREE-LICENSE.txt](./vendor/THREE-LICENSE.txt)。
 
-可直接修改以上文件，保存后刷新浏览器即可。`battlemvp.html` 按依赖顺序加载脚本。
+可直接修改以上文件，保存后刷新浏览器即可。`battletest.html` 和 `models.html` 按依赖顺序加载脚本。
 
 ## 规则测试
 

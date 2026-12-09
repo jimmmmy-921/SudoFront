@@ -2,7 +2,7 @@
 'use strict';
 
 const SudoFront = globalThis.SudoFront;
-const { CylinderGeometry, Mesh, MeshStandardMaterial, TorusGeometry } = globalThis.THREE;
+const { Bone, CylinderGeometry, ExtrudeGeometry, Group, IcosahedronGeometry, Mesh, MeshStandardMaterial, Shape } = globalThis.THREE;
 
 function addPart(group, geometry, color, position, rotation = [0, 0, 0], metalness = 0.18) {
     const material = new MeshStandardMaterial({
@@ -18,9 +18,71 @@ function addPart(group, geometry, color, position, rotation = [0, 0, 0], metalne
     group.add(mesh);
     return mesh;
 }
-function addBase(group, color) {
-    addPart(group, new CylinderGeometry(0.35, 0.38, 0.09, 20), '#333c3b', [0, 0.09, 0], [0, 0, 0], 0.55);
-    addPart(group, new TorusGeometry(0.34, 0.018, 6, 24), color, [0, 0.14, 0], [Math.PI / 2, 0, 0], 0.42);
+function addProfile(group, points, depth, color, position, rotation = [0, 0, 0], metalness = 0.18) {
+    const shape = new Shape();
+    shape.moveTo(...points[0]);
+    for (const point of points.slice(1))
+        shape.lineTo(...point);
+    shape.closePath();
+    const geometry = new ExtrudeGeometry(shape, { depth, bevelEnabled: false });
+    geometry.translate(0, 0, -depth / 2);
+    return addPart(group, geometry, color, position, rotation, metalness);
+}
+function addJoint(group, name, position) {
+    let parentBone;
+    let offset;
+    if (group.parent && group.parent.isBone) {
+        parentBone = group.parent;
+        offset = group.position;
+    }
+    else {
+        parentBone = group.getObjectByName('hips');
+        if (!parentBone) {
+            parentBone = new Bone();
+            parentBone.name = 'hips';
+            parentBone.position.set(0, 0.4, 0);
+            group.add(parentBone);
+        }
+        offset = parentBone.position.clone().negate();
+    }
+    const joint = new Bone();
+    joint.name = name;
+    joint.position.set(position[0] + offset.x, position[1] + offset.y, position[2] + offset.z);
+    const content = new Group();
+    content.position.set(...position.map((value) => -value));
+    joint.add(content);
+    parentBone.add(joint);
+    return content;
+}
+function addTorso(group) {
+    const torso = addJoint(group, 'torso', [0, 0.34, 0]);
+    torso.parent.position.y += 0.08;
+    return torso;
+}
+function addLegs(group, color) {
+    for (const side of [-1, 1]) {
+        const name = side < 0 ? 'left' : 'right';
+        const leg = addJoint(group, `${name}-leg`, [side * 0.12, 0.4, 0]);
+        const knee = addJoint(leg, `${name}-knee`, [side * 0.12, 0.24, 0]);
+        const foot = addJoint(knee, `${name}-foot`, [side * 0.12, 0.15, 0]);
+        addProfile(leg, [[-0.065, 0.23], [-0.075, 0.42], [0.075, 0.42], [0.065, 0.23]], 0.15, color, [side * 0.12, 0, 0]);
+        addProfile(knee, [[-0.055, 0.12], [-0.065, 0.25], [0.065, 0.25], [0.055, 0.12]], 0.14, color, [side * 0.12, 0, 0]);
+        addProfile(foot, [[-0.075, 0.09], [-0.07, 0.16], [0.07, 0.16], [0.075, 0.09]], 0.23, color, [side * 0.12, 0, 0.06]);
+    }
+}
+function addArms(group, color, offset) {
+    const arms = {};
+    for (const side of [-1, 1]) {
+        const name = side < 0 ? 'left' : 'right';
+        const shoulder = addJoint(group, `${name}-arm`, [side * (offset - 0.05), 0.59, 0]);
+        const elbow = addJoint(shoulder, `${name}-elbow`, [side * offset, 0.47, 0]);
+        const hand = addJoint(elbow, `${name}-hand`, [side * (offset + 0.05), 0.35, 0.02]);
+        addPart(shoulder, new CylinderGeometry(0.075, 0.065, 0.14, 5), color, [side * (offset - 0.025), 0.53, 0], [0, 0, side * 0.4]);
+        addPart(elbow, new CylinderGeometry(0.065, 0.055, 0.14, 5), color, [side * (offset + 0.025), 0.41, 0], [0, 0, side * 0.4]);
+        addPart(hand, new IcosahedronGeometry(0.065, 0), color, [side * (offset + 0.05), 0.35, 0.02]);
+        arms[name] = { shoulder, hand };
+    }
+    return arms;
 }
 function disposeMaterial(material) {
     for (const item of Array.isArray(material) ? material : [material]) {
@@ -28,5 +90,5 @@ function disposeMaterial(material) {
     }
 }
 
-Object.assign(SudoFront, { addPart, addBase, disposeMaterial });
+Object.assign(SudoFront, { addPart, addProfile, addJoint, addTorso, addLegs, addArms, disposeMaterial });
 })();

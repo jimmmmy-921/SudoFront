@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SudoFront · 职业建模</title>
+    <link rel="stylesheet" href="src/style.css" />
+  </head>
+  <body>
+    <main class="model-gallery">
+      <div id="model-options" class="unit-options model-gallery-options" role="group" aria-label="选择展示职业"></div>
+      <div id="model-stage" class="model-gallery-stage">
+        <canvas id="model-canvas" class="model-gallery-canvas" tabindex="0" aria-label="职业模型。拖动或使用方向键旋转视角。" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown"></canvas>
+      </div>
+    </main>
+    <script src="vendor/three.js"></script>
+    <script src="src/domain/board.js"></script>
+    <script src="src/content/units.js"></script>
+    <script src="src/three/models/parts.js"></script>
+    <script src="src/three/models/warrior.js"></script>
+    <script src="src/three/models/assassin.js"></script>
+    <script src="src/three/models/mage.js"></script>
+    <script src="src/three/models/special.js"></script>
+    <script src="src/three/models/hero.js"></script>
+    <script src="src/three/models/index.js"></script>
+    <script src="src/three/model-gallery.js"></script>
+  </body>
+</html>

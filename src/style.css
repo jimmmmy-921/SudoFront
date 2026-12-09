@@ -68,10 +68,7 @@ body {
   z-index: 2;
   top: 50%;
   left: 0;
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
-  width: min(300px, 36vw);
-  height: min(64vh, 560px);
+  width: fit-content;
   color: #333a40;
   background: #f7f8f8;
   border: 1px solid #c6cccf;
@@ -79,10 +76,21 @@ body {
   transform: translateY(-50%);
 }
 
+.battle-log[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  width: min(300px, 36vw);
+  height: min(64vh, 560px);
+}
+
 .battle-log-title {
   padding: 10px 12px;
-  border-bottom: 1px solid #c6cccf;
   font-weight: 700;
+  cursor: pointer;
+}
+
+.battle-log[open] .battle-log-title {
+  border-bottom: 1px solid #c6cccf;
 }
 
 .battle-log-entries {
@@ -141,6 +149,7 @@ body {
   background: #f7f8f8;
   border: 1px solid #c6cccf;
   font: inherit;
+  text-decoration: none;
   cursor: pointer;
 }
 
@@ -212,9 +221,41 @@ body {
 .unit-option:focus-visible,
 .battlefield-canvas:focus-visible,
 .clear-battlefield:focus-visible,
+.battle-log-title:focus-visible,
+.model-gallery-canvas:focus-visible,
 .unit-drawer input:focus-visible {
   outline: 3px solid #286a9c;
   outline-offset: 3px;
+}
+
+.model-gallery {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 16px;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 20px;
+}
+
+.model-gallery-options {
+  width: min(100%, 380px);
+  margin: 0 auto;
+}
+
+.model-gallery-stage {
+  min-height: 320px;
+}
+
+.model-gallery-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+}
+
+.model-gallery-canvas:active {
+  cursor: grabbing;
 }
 
 .visually-hidden {
