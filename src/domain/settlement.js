@@ -54,6 +54,7 @@ function settleBattle(board) {
 
     let nextBoard = board.map((row) => row.slice());
     const logs = [];
+    const rounds = [];
     let round = 1;
     let removedCount = 0;
 
@@ -97,6 +98,13 @@ function settleBattle(board) {
                     defeated.add(`${row}:${col}`);
             }
         }
+        rounds.push({
+            regions: winners.map(({ cells }) => cells.map(({ row, col }) => ({ row, col }))),
+            defeated: [...defeated].map((key) => {
+                const [row, col] = key.split(':').map(Number);
+                return { row, col };
+            }),
+        });
         for (const key of defeated) {
             const [row, col] = key.split(':').map(Number);
             nextBoard[row][col] = null;
@@ -115,6 +123,7 @@ function settleBattle(board) {
     return {
         board: nextBoard,
         logs,
+        rounds,
         victory: remainingEnemies === 0,
         removedCount,
     };

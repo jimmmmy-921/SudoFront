@@ -2,8 +2,8 @@
 'use strict';
 
 const SudoFront = globalThis.SudoFront;
-const { AmbientLight, BoxGeometry, CircleGeometry, Color, DirectionalLight, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PCFSoftShadowMap, PerspectiveCamera, PlaneGeometry, Raycaster, Scene, SRGBColorSpace, Vector2, WebGLRenderer } = globalThis.THREE;
-const { BOARD_SIZE, BOX_SIZE, checkPlacement, createUnitModel, disposeMaterial } = SudoFront;
+const { AmbientLight, AnimationMixer, BoxGeometry, CircleGeometry, Color, DirectionalLight, Group, LoopOnce, Mesh, MeshBasicMaterial, MeshStandardMaterial, PCFSoftShadowMap, PerspectiveCamera, PlaneGeometry, Raycaster, Scene, SRGBColorSpace, Vector2, WebGLRenderer } = globalThis.THREE;
+const { BOARD_SIZE, BOX_SIZE, checkPlacement, createDefeatClip, createUnitModel, disposeMaterial } = SudoFront;
 
 const BOARD_COLOR = '#e9ebec';
 const TILE_SIZE = 0.94;
@@ -119,6 +119,7 @@ function createBattlefield(container, onCellActivate, onCellHover, portraitCanva
     let focusedCell = { row: 0, col: 0 };
     let hoveredCell = null;
     let selectedCell = null;
+    let winningCells = new Set();
     function refreshTiles() {
         tileMeshes.forEach((tile, index) => {
             const { row, col } = tile.userData.position;
@@ -134,8 +135,9 @@ function createBattlefield(container, onCellActivate, onCellHover, portraitCanva
             const isSelected = selectedCell && selectedCell.row === row && selectedCell.col === col;
             const isFocused = focusedCell.row === row && focusedCell.col === col &&
                 document.activeElement === renderer.domElement;
-            material.emissive.set(isHovered || isSelected || isFocused ? '#286a9c' : '#000000');
-            material.emissiveIntensity = isSelected ? 0.28 : (isHovered ? 0.16 : (isFocused ? 0.12 : 0));
+            const isWinning = winningCells.has(`${row}:${col}`);
+            material.emissive.set(isWinning ? '#e5b72f' : (isHovered || isSelected || isFocused ? '#286a9c' : '#000000'));
+            material.emissiveIntensity = isWinning ? 0.6 : (isSelected ? 0.28 : (isHovered ? 0.16 : (isFocused ? 0.12 : 0)));
             indicators[index].visible = !unit && result.valid;
         });
         renderer.render(scene, camera);
@@ -153,6 +155,7 @@ function createBattlefield(container, onCellActivate, onCellHover, portraitCanva
     }
     function updateBoard(nextBoard) {
         board = nextBoard;
+        winningCells.clear();
         invalidMarker.visible = false;
         clearLayer(unitLayer);
         board.forEach((line, row) => {
@@ -172,7 +175,71 @@ function createBattlefield(container, onCellActivate, onCellHover, portraitCanva
         if (unit.faction === 'enemy') {
             model.rotation.y = Math.PI;
         }
+        model.userData.position = position;
         unitLayer.add(model);
+    }
+    function animateFrames(duration, update) {
+        return new Promise((resolve, reject) => {
+            let start = null;
+            let previous = null;
+            function frame(time) {
+                if (start === null) {
+                    start = time;
+                    previous = time;
+                }
+                const elapsed = Math.min((time - start) / 1000, duration);
+                const delta = Math.min((time - previous) / 1000, duration);
+                previous = time;
+                try {
+                    update(delta);
+                    renderer.render(scene, camera);
+                }
+                catch (error) {
+                    reject(error);
+                    return;
+                }
+                if (elapsed < duration)
+                    requestAnimationFrame(frame);
+                else
+                    resolve();
+            }
+            requestAnimationFrame(frame);
+        });
+    }
+    async function animateSettlement(rounds) {
+        const displayedBoard = board.map((row) => row.slice());
+        const clip = createDefeatClip();
+        for (const round of rounds) {
+            winningCells = new Set(round.regions.flat().map(({ row, col }) => `${row}:${col}`));
+            refreshTiles();
+            await animateFrames(0.5, () => {});
+            winningCells.clear();
+            refreshTiles();
+            const defeated = new Set(round.defeated.map(({ row, col }) => `${row}:${col}`));
+            const models = unitLayer.children.filter((model) => {
+                const { row, col } = model.userData.position;
+                return defeated.has(`${row}:${col}`);
+            });
+            if (models.length !== defeated.size)
+                throw new Error('Settlement animation could not find every defeated unit.');
+            const mixers = models.map((model) => {
+                const mixer = new AnimationMixer(model);
+                const action = mixer.clipAction(clip);
+                action.setLoop(LoopOnce, 1);
+                action.clampWhenFinished = true;
+                action.play();
+                return mixer;
+            });
+            await animateFrames(clip.duration, (delta) => mixers.forEach((mixer) => mixer.update(delta)));
+            mixers.forEach((mixer, index) => {
+                mixer.stopAllAction();
+                mixer.uncacheRoot(models[index]);
+            });
+            round.defeated.forEach(({ row, col }) => {
+                displayedBoard[row][col] = null;
+            });
+            updateBoard(displayedBoard);
+        }
     }
     function colorModel(model, faction) {
         model.traverse((object) => {
@@ -356,6 +423,7 @@ function createBattlefield(container, onCellActivate, onCellHover, portraitCanva
     resize();
     return {
         updateBoard,
+        animateSettlement,
         setSelectedCell(position) {
             selectedCell = position;
             refreshTiles();

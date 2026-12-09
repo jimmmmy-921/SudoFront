@@ -2,7 +2,7 @@
 'use strict';
 
 const SudoFront = globalThis.SudoFront;
-const { Bone, CylinderGeometry, ExtrudeGeometry, Group, IcosahedronGeometry, Mesh, MeshStandardMaterial, Shape } = globalThis.THREE;
+const { AnimationClip, Bone, CylinderGeometry, ExtrudeGeometry, Group, IcosahedronGeometry, Mesh, MeshStandardMaterial, NumberKeyframeTrack, Shape } = globalThis.THREE;
 
 function addPart(group, geometry, color, position, rotation = [0, 0, 0], metalness = 0.18) {
     const material = new MeshStandardMaterial({
@@ -90,5 +90,15 @@ function disposeMaterial(material) {
     }
 }
 
-Object.assign(SudoFront, { addPart, addProfile, addJoint, addTorso, addLegs, addArms, disposeMaterial });
+function createDefeatClip() {
+    const times = [0, 0.35, 0.8];
+    return new AnimationClip('defeat', 0.8, [
+        new NumberKeyframeTrack('hips.rotation[x]', times, [0, -0.55, -1.45]),
+        new NumberKeyframeTrack('hips.position[y]', times, [0.4, 0.34, 0.2]),
+        new NumberKeyframeTrack('left-arm.rotation[z]', times, [0, 0.3, 0.65]),
+        new NumberKeyframeTrack('right-arm.rotation[z]', times, [0, -0.3, -0.65]),
+    ]);
+}
+
+Object.assign(SudoFront, { addPart, addProfile, addJoint, addTorso, addLegs, addArms, disposeMaterial, createDefeatClip });
 })();

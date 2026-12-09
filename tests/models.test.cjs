@@ -12,7 +12,7 @@ require('../src/three/models/hero.js');
 require('../src/three/models/index.js');
 
 const { Box3, Vector3 } = globalThis.THREE;
-const { createUnitModel } = globalThis.SudoFront;
+const { createDefeatClip, createUnitModel } = globalThis.SudoFront;
 
 function meshes(group) {
   const result = [];
@@ -85,5 +85,25 @@ test('默认姿势的双脚落在战场表面', () => {
       assert.ok(Math.abs(new Box3().setFromObject(model.getObjectByName(name)).min.y - 0.25) < 1e-6, `${profession} ${name} 未贴地`);
     }
     assert.ok(new Box3().setFromObject(model).min.y >= 0.25 - 1e-6, `${profession} 穿过地面`);
+  }
+});
+
+test('各职业倒下动画驱动骨架及手持装备', () => {
+  for (const profession of ['warrior', 'assassin', 'mage', 'special', 'hero']) {
+    const model = createUnitModel(profession);
+    const hips = model.getObjectByName('hips');
+    const hand = model.getObjectByName(profession === 'special' ? 'left-hand' : 'right-hand');
+    const equipment = meshes(hand)[1];
+    const equipmentBefore = center(equipment);
+    const mixer = new globalThis.THREE.AnimationMixer(model);
+    mixer.clipAction(createDefeatClip()).play();
+
+    mixer.update(0.6);
+
+    assert.ok(hips.rotation.x < 0, `${profession} 未倒下`);
+    assert.ok(hips.position.y < 0.4, `${profession} 未降低重心`);
+    assert.ok(center(equipment).distanceTo(equipmentBefore) > 0.01, `${profession} 装备未随倒下动作移动`);
+    mixer.stopAllAction();
+    mixer.uncacheRoot(model);
   }
 });

@@ -9,19 +9,21 @@
   <body>
     <main class="battle-layout">
       <div id="battlefield" class="battlefield-stage"></div>
+      <div class="battle-actions">
+        <button id="clear-battlefield" class="clear-battlefield" type="button">清空战场</button>
+        <a class="clear-battlefield" href="models.html">职业建模</a>
+        <button id="toggle-battle-log" class="clear-battlefield" type="button" aria-controls="battle-log" aria-expanded="false">结算日志</button>
+      </div>
       <section class="enemy-panel" aria-label="添加敌方单位">
         <div id="enemy-options" class="unit-options enemy-options" role="group" aria-label="选择敌方单位职业"></div>
-        <div class="battle-actions">
-          <button id="clear-battlefield" class="clear-battlefield" type="button">清空战场</button>
-          <a class="clear-battlefield" href="models.html">职业建模</a>
-          <button id="settle-battlefield" class="clear-battlefield" type="button">结算</button>
-        </div>
       </section>
-      <div id="unit-options" class="unit-options" role="group" aria-label="选择我方单位职业"></div>
-      <details class="battle-log" aria-label="结算日志">
-        <summary class="battle-log-title">结算日志</summary>
+      <div class="player-panel">
+        <div id="unit-options" class="unit-options" role="group" aria-label="选择我方单位职业"></div>
+        <button id="settle-battlefield" class="clear-battlefield" type="button">结算</button>
+      </div>
+      <aside id="battle-log" class="battle-log" hidden aria-label="结算日志">
         <div id="battle-log-entries" class="battle-log-entries" aria-live="polite"></div>
-      </details>
+      </aside>
       <div id="unit-tooltip" class="unit-tooltip" hidden role="group" aria-label="单位信息">
         <div class="unit-tooltip-line"><span>职业</span><span id="unit-tooltip-profession"></span></div>
         <div class="unit-tooltip-line"><span>阵营</span><span id="unit-tooltip-faction"></span></div>

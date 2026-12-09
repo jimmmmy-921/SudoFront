@@ -10,6 +10,8 @@ function initializeBattlefield() {
     const enemyOptionsElement = document.querySelector('#enemy-options');
     const clearButton = document.querySelector('#clear-battlefield');
     const settleButton = document.querySelector('#settle-battlefield');
+    const logButton = document.querySelector('#toggle-battle-log');
+    const logDrawer = document.querySelector('#battle-log');
     const logEntries = document.querySelector('#battle-log-entries');
     const feedbackElement = document.querySelector('#feedback');
     const tooltipElement = document.querySelector('#unit-tooltip');
@@ -22,7 +24,7 @@ function initializeBattlefield() {
     const drawerFaction = document.querySelector('#drawer-faction');
     const drawerPower = document.querySelector('#drawer-power');
     if (!battlefieldElement || !optionsElement || !enemyOptionsElement || !clearButton ||
-        !settleButton || !logEntries ||
+        !settleButton || !logButton || !logDrawer || !logEntries ||
         !feedbackElement || !tooltipElement || !tooltipProfession || !tooltipFaction ||
         !tooltipPower || !drawerElement || !portraitCanvas || !drawerProfession ||
         !drawerFaction || !drawerPower) {
@@ -39,6 +41,7 @@ function initializeBattlefield() {
     let unitSequence = 0;
     let selectedPosition = null;
     let hoveredUnit = null;
+    let settling = false;
     let battlefield;
 
     function clearUnitSelection() {
@@ -64,12 +67,14 @@ function initializeBattlefield() {
                 button.setAttribute('aria-pressed', String(
                     button.dataset.profession === selection && faction === selectedFaction
                 ));
-                button.disabled = faction === 'player' && button.dataset.profession === 'hero' && heroPlaced;
+                button.disabled = settling || (faction === 'player' && button.dataset.profession === 'hero' && heroPlaced);
             });
         }
     }
 
     function onCellActivate(position) {
+        if (settling)
+            return;
         if (board[position.row][position.col]) {
             selectUnit(position);
             return;
@@ -119,6 +124,8 @@ function initializeBattlefield() {
     }
 
     function showUnitTooltip(position, event) {
+        if (settling)
+            return;
         const unit = position && board[position.row][position.col];
         if (!unit) {
             hoveredUnit = null;
@@ -140,6 +147,10 @@ function initializeBattlefield() {
     addProfessionOptions(optionsElement, 'player');
     battlefield = createBattlefield(battlefieldElement, onCellActivate, showUnitTooltip, portraitCanvas);
     battlefield.updateBoard(board);
+    logButton.addEventListener('click', () => {
+        logDrawer.hidden = !logDrawer.hidden;
+        logButton.setAttribute('aria-expanded', String(!logDrawer.hidden));
+    });
     clearButton.addEventListener('click', () => {
         board.forEach((row) => row.fill(null));
         heroPlaced = false;
@@ -150,21 +161,38 @@ function initializeBattlefield() {
         updateOptions();
         feedbackElement.textContent = '战场已清空。';
     });
-    settleButton.addEventListener('click', () => {
+    settleButton.addEventListener('click', async () => {
         const result = settleBattle(board);
-        board = result.board;
+        settling = true;
+        clearButton.disabled = true;
+        settleButton.disabled = true;
+        updateOptions();
         clearUnitSelection();
         hoveredUnit = null;
         tooltipElement.hidden = true;
-        battlefield.updateBoard(board);
-        updateOptions();
+        logEntries.replaceChildren();
         result.logs.forEach((message) => {
             const entry = document.createElement('p');
             entry.className = 'battle-log-entry';
             entry.textContent = message;
             logEntries.append(entry);
         });
-        feedbackElement.textContent = result.victory ? '结算完成，战斗胜利。' : '结算完成，仍有敌方单位。';
+        try {
+            await battlefield.animateSettlement(result.rounds);
+            feedbackElement.textContent = result.victory ? '结算完成，战斗胜利。' : '结算完成，仍有敌方单位。';
+        }
+        catch (error) {
+            console.error('Settlement animation failed:', error);
+            feedbackElement.textContent = '结算动画播放失败，已更新战场结算结果。';
+        }
+        finally {
+            board = result.board;
+            battlefield.updateBoard(board);
+            settling = false;
+            clearButton.disabled = false;
+            settleButton.disabled = false;
+            updateOptions();
+        }
     });
     drawerPower.addEventListener('change', () => {
         if (!selectedPosition)
