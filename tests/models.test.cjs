@@ -88,6 +88,36 @@ test('默认姿势的双脚落在战场表面', () => {
   }
 });
 
+test('特殊职业上身前倾，头部有两个角', () => {
+  const model = createUnitModel('special');
+  const torso = model.getObjectByName('torso');
+  const head = model.getObjectByName('head');
+  const horns = meshes(head).filter((mesh) => mesh.geometry.type === 'ConeGeometry');
+  assert.ok(torso.rotation.x > 0.3);
+  assert.equal(horns.length, 2);
+  assert.ok(horns[0].position.x < 0 && horns[1].position.x > 0);
+  const body = torso.children[0].children.find((object) => object.isMesh);
+  assert.ok(new Box3().setFromObject(body).getSize(new Vector3()).x > 0.55);
+});
+
+test('刺客和法师的肩部连接躯干和上臂', () => {
+  for (const profession of ['assassin', 'mage']) {
+    const model = createUnitModel(profession);
+    const torso = model.getObjectByName('torso');
+    const body = torso.children[0].children.find((object) => object.isMesh);
+    model.updateMatrixWorld(true);
+    for (const side of ['left', 'right']) {
+      const shoulder = model.getObjectByName(`${side}-arm`).children[0];
+      const joint = shoulder.children.find((object) => object.isMesh && object.geometry.type === 'IcosahedronGeometry');
+      const upperArm = shoulder.children.find((object) => object.isMesh && object.geometry.type === 'CylinderGeometry');
+      assert.ok(joint, `${profession} ${side} 缺少肩部连接`);
+      const jointBox = new Box3().setFromObject(joint);
+      assert.ok(jointBox.intersectsBox(new Box3().setFromObject(body)), `${profession} ${side} 肩部未连接躯干`);
+      assert.ok(jointBox.intersectsBox(new Box3().setFromObject(upperArm)), `${profession} ${side} 肩部未连接上臂`);
+    }
+  }
+});
+
 test('各职业倒下动画驱动骨架及手持装备', () => {
   for (const profession of ['warrior', 'assassin', 'mage', 'special', 'hero']) {
     const model = createUnitModel(profession);

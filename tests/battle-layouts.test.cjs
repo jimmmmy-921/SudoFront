@@ -1,0 +1,55 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+
+require('../src/domain/board.js');
+require('../src/content/units.js');
+require('../src/ui/battle-layouts.js');
+const { createEmptyBoard, createBattleLayout, boardFromLayout, readBattleLayouts, saveBattleLayout } = globalThis.SudoFront;
+
+function createStorage() {
+  const values = new Map();
+  return {
+    getItem: (key) => values.has(key) ? values.get(key) : null,
+    setItem: (key, value) => values.set(key, value),
+  };
+}
+
+test('保存并恢复双方单位、数值和士气，JSON 可独立使用', () => {
+  const storage = createStorage();
+  const board = createEmptyBoard();
+  board[0][1] = { id: 'enemy', profession: 'mage', faction: 'enemy', power: -2, threat: 3.5 };
+  board[3][2] = { id: 'player', profession: 'hero', faction: 'player', power: 7 };
+  const layout = createBattleLayout('  测试  ', board, 4);
+  saveBattleLayout(storage, layout);
+  board[3][2].power = 99;
+
+  const [saved] = readBattleLayouts(storage);
+  const restored = boardFromLayout(JSON.parse(JSON.stringify(saved, null, 2)));
+  assert.equal(saved.name, '测试');
+  assert.equal(saved.morale, 4);
+  assert.deepEqual(restored[0][1], { id: 'layout-0-1', profession: 'mage', faction: 'enemy', power: -2, threat: 3.5 });
+  assert.deepEqual(restored[3][2], { id: 'layout-3-2', profession: 'hero', faction: 'player', power: 7 });
+  assert.equal(restored[1][1], null);
+});
+
+test('多个布局独立保存，同名或损坏数据不会覆盖已有数据', () => {
+  const storage = createStorage();
+  const board = createEmptyBoard();
+  saveBattleLayout(storage, createBattleLayout('甲', board, 1));
+  saveBattleLayout(storage, createBattleLayout('乙', board, 2));
+  assert.throws(() => saveBattleLayout(storage, createBattleLayout('甲', board, 1)), /同名/);
+  assert.deepEqual(readBattleLayouts(storage).map((layout) => layout.name), ['甲', '乙']);
+
+  storage.setItem('sudofront.battle-layouts', '{');
+  assert.throws(() => saveBattleLayout(storage, createBattleLayout('丙', board, 1)), SyntaxError);
+  assert.equal(storage.getItem('sudofront.battle-layouts'), '{');
+});
+
+test('拒绝无效的坐标、重复格子和非有限数值', () => {
+  const unit = { row: 0, col: 0, profession: 'warrior', faction: 'player', power: 1 };
+  const layout = { version: 1, name: '布局', morale: 1, units: [unit] };
+  assert.throws(() => boardFromLayout({ ...layout, units: [{ ...unit, row: 4 }] }));
+  assert.throws(() => boardFromLayout({ ...layout, units: [unit, unit] }));
+  assert.throws(() => boardFromLayout({ ...layout, units: [{ ...unit, power: NaN }] }));
+  assert.throws(() => boardFromLayout({ ...layout, morale: 0 }));
+});

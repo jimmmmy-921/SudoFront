@@ -2,13 +2,21 @@
 'use strict';
 
 const SudoFront = globalThis.SudoFront;
-const { DEMO_ENEMIES, PROFESSIONS, getProfession, createEmptyBoard, checkPlacement, settleBattle, createBattlefield } = SudoFront;
+const { DEMO_ENEMIES, PROFESSIONS, getProfession, createEmptyBoard, checkPlacement, settleBattle, createBattlefield,
+    createBattleLayout, boardFromLayout, readBattleLayouts, saveBattleLayout } = SudoFront;
 
 function initializeBattlefield() {
     const battlefieldElement = document.querySelector('#battlefield');
     const optionsElement = document.querySelector('#unit-options');
     const enemyOptionsElement = document.querySelector('#enemy-options');
     const clearButton = document.querySelector('#clear-battlefield');
+    const saveLayoutButton = document.querySelector('#save-layout');
+    const loadLayoutButton = document.querySelector('#load-layout');
+    const layoutDialog = document.querySelector('#layout-dialog');
+    const layoutList = document.querySelector('#layout-list');
+    const confirmLoadLayoutButton = document.querySelector('#confirm-load-layout');
+    const copyLayoutButton = document.querySelector('#copy-layout');
+    const closeLayoutDialogButton = document.querySelector('#close-layout-dialog');
     const settleButton = document.querySelector('#settle-battlefield');
     const logButton = document.querySelector('#toggle-battle-log');
     const logDrawer = document.querySelector('#battle-log');
@@ -23,11 +31,15 @@ function initializeBattlefield() {
     const drawerProfession = document.querySelector('#drawer-profession');
     const drawerFaction = document.querySelector('#drawer-faction');
     const drawerPower = document.querySelector('#drawer-power');
+    const deleteUnitButton = document.querySelector('#delete-unit');
+    const closeUnitDrawerButton = document.querySelector('#close-unit-drawer');
     if (!battlefieldElement || !optionsElement || !enemyOptionsElement || !clearButton ||
+        !saveLayoutButton || !loadLayoutButton || !layoutDialog || !layoutList ||
+        !confirmLoadLayoutButton || !copyLayoutButton || !closeLayoutDialogButton ||
         !settleButton || !logButton || !logDrawer || !logEntries ||
         !feedbackElement || !tooltipElement || !tooltipProfession || !tooltipFaction ||
         !tooltipPower || !drawerElement || !portraitCanvas || !drawerProfession ||
-        !drawerFaction || !drawerPower) {
+        !drawerFaction || !drawerPower || !deleteUnitButton || !closeUnitDrawerButton) {
         throw new Error('Battlefield interface is missing required elements.');
     }
 
@@ -42,12 +54,49 @@ function initializeBattlefield() {
     let selectedPosition = null;
     let hoveredUnit = null;
     let settling = false;
+    let morale = 1;
     let battlefield;
+    let displayedLayouts = [];
+
+    function reportLayoutError(error) {
+        console.error('布局操作失败:', error);
+        window.alert(`布局操作失败：${error.message}`);
+    }
+
+    function selectedLayout() {
+        const layout = displayedLayouts[layoutList.selectedIndex];
+        if (!layout)
+            throw new Error('请选择布局。');
+        return layout;
+    }
+
+    async function copyText(text) {
+        if (navigator.clipboard && window.isSecureContext) {
+            await navigator.clipboard.writeText(text);
+            return;
+        }
+        const input = document.createElement('textarea');
+        input.value = text;
+        layoutDialog.append(input);
+        input.select();
+        try {
+            if (!document.execCommand('copy'))
+                throw new Error('浏览器无法复制到剪贴板。');
+        }
+        finally {
+            input.remove();
+        }
+    }
 
     function clearUnitSelection() {
         selectedPosition = null;
         drawerElement.hidden = true;
         battlefield.setSelectedCell(null);
+    }
+
+    function handleDocumentPointerDown(event) {
+        if (!drawerElement.hidden && !drawerElement.contains(event.target))
+            clearUnitSelection();
     }
 
     function selectUnit(position) {
@@ -147,13 +196,87 @@ function initializeBattlefield() {
     addProfessionOptions(optionsElement, 'player');
     battlefield = createBattlefield(battlefieldElement, onCellActivate, showUnitTooltip, portraitCanvas);
     battlefield.updateBoard(board);
+    document.addEventListener('pointerdown', handleDocumentPointerDown);
+    closeUnitDrawerButton.addEventListener('click', clearUnitSelection);
     logButton.addEventListener('click', () => {
         logDrawer.hidden = !logDrawer.hidden;
         logButton.setAttribute('aria-expanded', String(!logDrawer.hidden));
     });
+    saveLayoutButton.addEventListener('click', () => {
+        const name = window.prompt('请输入布局名称：');
+        if (name === null)
+            return;
+        try {
+            const layout = createBattleLayout(name, board, morale);
+            saveBattleLayout(window.localStorage, layout);
+            feedbackElement.textContent = `布局“${layout.name}”已保存。`;
+        }
+        catch (error) {
+            reportLayoutError(error);
+        }
+    });
+    loadLayoutButton.addEventListener('click', () => {
+        try {
+            displayedLayouts = readBattleLayouts(window.localStorage);
+            if (displayedLayouts.length === 0) {
+                window.alert('没有已保存的布局。');
+                return;
+            }
+            layoutList.replaceChildren();
+            displayedLayouts.forEach((layout) => {
+                const option = document.createElement('option');
+                option.textContent = layout.name;
+                layoutList.append(option);
+            });
+            layoutList.selectedIndex = 0;
+            layoutDialog.showModal();
+        }
+        catch (error) {
+            reportLayoutError(error);
+        }
+    });
+    confirmLoadLayoutButton.addEventListener('click', () => {
+        try {
+            const layout = selectedLayout();
+            const nextBoard = boardFromLayout(layout);
+            board = nextBoard;
+            morale = layout.morale;
+            heroPlaced = board.some((row) => row.some((unit) =>
+                unit && unit.faction === 'player' && unit.profession === 'hero'
+            ));
+            if (heroPlaced && selectedFaction === 'player' && selection === 'hero') {
+                selection = 'warrior';
+                battlefield.setSelection(selection);
+            }
+            clearUnitSelection();
+            hoveredUnit = null;
+            tooltipElement.hidden = true;
+            logEntries.replaceChildren();
+            battlefield.setMorale(morale);
+            battlefield.updateBoard(board);
+            updateOptions();
+            layoutDialog.close();
+            feedbackElement.textContent = `布局“${layout.name}”已加载。`;
+        }
+        catch (error) {
+            reportLayoutError(error);
+        }
+    });
+    copyLayoutButton.addEventListener('click', async () => {
+        try {
+            await copyText(JSON.stringify(selectedLayout(), null, 2));
+            feedbackElement.textContent = '布局 JSON 已复制。';
+        }
+        catch (error) {
+            reportLayoutError(error);
+        }
+    });
+    closeLayoutDialogButton.addEventListener('click', () => layoutDialog.close());
     clearButton.addEventListener('click', () => {
         board.forEach((row) => row.fill(null));
         heroPlaced = false;
+        morale = 1;
+        battlefield.setMorale(morale);
         clearUnitSelection();
         hoveredUnit = null;
         tooltipElement.hidden = true;
@@ -162,10 +285,12 @@ function initializeBattlefield() {
         feedbackElement.textContent = '战场已清空。';
     });
     settleButton.addEventListener('click', async () => {
-        const result = settleBattle(board);
+        const result = settleBattle(board, morale);
         settling = true;
         clearButton.disabled = true;
         settleButton.disabled = true;
+        saveLayoutButton.disabled = true;
+        loadLayoutButton.disabled = true;
         updateOptions();
         clearUnitSelection();
         hoveredUnit = null;
@@ -187,10 +312,14 @@ function initializeBattlefield() {
         }
         finally {
             board = result.board;
+            morale = result.morale;
+            battlefield.setMorale(morale);
             battlefield.updateBoard(board);
             settling = false;
             clearButton.disabled = false;
             settleButton.disabled = false;
+            saveLayoutButton.disabled = false;
+            loadLayoutButton.disabled = false;
             updateOptions();
         }
     });
@@ -207,7 +336,27 @@ function initializeBattlefield() {
         unit.power = value;
         if (hoveredUnit === unit)
             tooltipPower.textContent = String(value);
+        battlefield.refreshUnitStatBadges();
         feedbackElement.textContent = `单位战斗力已更新为 ${value}。`;
+    });
+    deleteUnitButton.addEventListener('click', () => {
+        if (!selectedPosition || settling)
+            return;
+        const { row, col } = selectedPosition;
+        const unit = board[row][col];
+        if (!unit)
+            return;
+        board[row][col] = null;
+        if (unit.faction === 'player' && unit.profession === 'hero')
+            heroPlaced = false;
+        if (hoveredUnit === unit) {
+            hoveredUnit = null;
+            tooltipElement.hidden = true;
+        }
+        clearUnitSelection();
+        battlefield.updateBoard(board);
+        updateOptions();
+        feedbackElement.textContent = '单位已删除。';
     });
     updateOptions();
 }

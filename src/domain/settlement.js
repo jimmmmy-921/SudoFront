@@ -46,38 +46,54 @@ function statValue(unit) {
     return value;
 }
 
-function settleBattle(board) {
+function calculateCounterBonuses(board) {
+    const bonuses = Array.from({ length: BOARD_SIZE }, () => Array(BOARD_SIZE).fill(0));
+    for (const { cells } of createRegions(board)) {
+        const enemyProfessions = new Set(cells
+            .filter(({ unit }) => unit?.faction === 'enemy')
+            .map(({ unit }) => unit.profession));
+        for (const { unit, row, col } of cells) {
+            const counteredProfession = unit?.faction === 'player' && COUNTERS[unit.profession];
+            if (counteredProfession && enemyProfessions.has(counteredProfession))
+                bonuses[row][col] += 1;
+        }
+    }
+    return bonuses;
+}
+
+function settleBattle(board, initialMorale = 1) {
     if (!Array.isArray(board) || board.length !== BOARD_SIZE ||
         board.some((row) => !Array.isArray(row) || row.length !== BOARD_SIZE)) {
         throw new Error('Settlement requires a 4×4 board.');
     }
+    if (!Number.isFinite(initialMorale) || initialMorale < 1)
+        throw new Error('Settlement requires a morale value of at least 1.');
 
     let nextBoard = board.map((row) => row.slice());
     const logs = [];
     const rounds = [];
+    let morale = initialMorale;
     let round = 1;
     let removedCount = 0;
 
     while (true) {
         const regions = createRegions(nextBoard).filter(({ cells }) =>
-            cells.some(({ unit }) => unit?.faction === 'enemy')
+            cells.some(({ unit }) => unit?.faction === 'enemy') &&
+            cells.some(({ unit }) => unit?.faction === 'player')
         );
         if (regions.length === 0)
             break;
 
+        const counterBonuses = calculateCounterBonuses(nextBoard);
         const winners = [];
         for (const region of regions) {
             const enemies = region.cells
                 .map(({ unit }) => unit)
                 .filter((unit) => unit?.faction === 'enemy');
-            const enemyProfessions = new Set(enemies.map((unit) => unit.profession));
             const players = region.cells
-                .map(({ unit }) => unit)
-                .filter((unit) => unit?.faction === 'player');
-            const power = players.reduce((total, unit) => {
-                const counterBonus = COUNTERS[unit.profession] &&
-                    enemyProfessions.has(COUNTERS[unit.profession]) ? 1 : 0;
-                return total + statValue(unit) + counterBonus;
+                .filter(({ unit }) => unit?.faction === 'player');
+            const power = players.reduce((total, { unit, row, col }) => {
+                return total + (statValue(unit) + counterBonuses[row][col]) * morale;
             }, 0);
             const threat = enemies.reduce((total, unit) => total + statValue(unit), 0);
             const won = power > threat;
@@ -98,12 +114,14 @@ function settleBattle(board) {
                     defeated.add(`${row}:${col}`);
             }
         }
+        morale += winners.length;
         rounds.push({
             regions: winners.map(({ cells }) => cells.map(({ row, col }) => ({ row, col }))),
             defeated: [...defeated].map((key) => {
                 const [row, col] = key.split(':').map(Number);
                 return { row, col };
             }),
+            morale,
         });
         for (const key of defeated) {
             const [row, col] = key.split(':').map(Number);
@@ -124,10 +142,11 @@ function settleBattle(board) {
         board: nextBoard,
         logs,
         rounds,
+        morale,
         victory: remainingEnemies === 0,
         removedCount,
     };
 }
 
-Object.assign(SudoFront, { settleBattle });
+Object.assign(SudoFront, { calculateCounterBonuses, settleBattle });
 })();
