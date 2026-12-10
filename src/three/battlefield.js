@@ -2,7 +2,7 @@
 'use strict';
 
 const SudoFront = globalThis.SudoFront;
-const { AmbientLight, AnimationMixer, BoxGeometry, CircleGeometry, Color, ConeGeometry, CylinderGeometry, DirectionalLight, Group, IcosahedronGeometry, LoopOnce, Mesh, MeshBasicMaterial, MeshStandardMaterial, PCFSoftShadowMap, PerspectiveCamera, Plane, PlaneGeometry, Raycaster, Scene, SRGBColorSpace, Vector2, Vector3, WebGLRenderer } = globalThis.THREE;
+const { AmbientLight, AnimationMixer, BoxGeometry, CircleGeometry, Color, ConeGeometry, CylinderGeometry, DirectionalLight, Group, IcosahedronGeometry, LoopOnce, Mesh, MeshBasicMaterial, MeshStandardMaterial, PCFSoftShadowMap, PerspectiveCamera, PlaneGeometry, Raycaster, Scene, SRGBColorSpace, Vector2, Vector3, WebGLRenderer } = globalThis.THREE;
 const { BOARD_SIZE, BOX_SIZE, calculateCounterBonuses, checkPlacement, createDefeatClip, createUnitModel, disposeMaterial } = SudoFront;
 
 const BOARD_COLOR = '#e9ebec';
@@ -15,9 +15,34 @@ const PITCH_PER_PIXEL = Math.PI / 1800;
 function terrainHeight(x, z) {
     const distance = Math.max(Math.abs(x), Math.abs(z));
     const nearFade = Math.max(0, Math.min(1, (distance - 2.6) / 2));
+    const boardFade = Math.max(0, Math.min(1, (3.6 - distance)));
     const edgeFade = Math.max(0, Math.min(1, (24 - distance) / 4));
     const undulation = 0.5 + 0.25 * Math.sin(x * 0.8 + z * 0.35) + 0.25 * Math.cos(z * 0.75 - x * 0.3);
-    return 0.15 + 0.38 * nearFade * edgeFade * undulation;
+    return BOARD_TOP + 0.07 * boardFade * undulation + 0.38 * nearFade * edgeFade * undulation;
+}
+
+function terrainSurfaceHeight(x, z) {
+    const x0 = Math.floor(x * 2) / 2;
+    const z0 = Math.floor(z * 2) / 2;
+    const dx = (x - x0) * 2;
+    const dz = (z - z0) * 2;
+    const a = terrainHeight(x0, z0);
+    const b = terrainHeight(x0, z0 + 0.5);
+    const d = terrainHeight(x0 + 0.5, z0);
+    if (dx + dz <= 1)
+        return a + dx * (d - a) + dz * (b - a);
+    const c = terrainHeight(x0 + 0.5, z0 + 0.5);
+    return c + (1 - dx) * (b - c) + (1 - dz) * (d - c);
+}
+
+function conformToTerrain(geometry, x, z, offset) {
+    geometry.rotateX(-Math.PI / 2);
+    const positions = geometry.attributes.position;
+    for (let i = 0; i < positions.count; i += 1) {
+        positions.setY(i, terrainSurfaceHeight(x + positions.getX(i), z + positions.getZ(i)) + offset);
+    }
+    positions.needsUpdate = true;
+    geometry.computeVertexNormals();
 }
 
 function createLandscape() {
@@ -86,7 +111,7 @@ function createLandscape() {
         mountain.rotation.y = 0.3;
         landscape.add(mountain);
     }
-    return landscape;
+    return { landscape, terrain };
 }
 
 function createBattlefield(container, onCellActivate, onCellHover, portraitCanvas) {
@@ -139,31 +164,36 @@ function createBattlefield(container, onCellActivate, onCellHover, portraitCanva
     world.rotation.x = Math.PI / 2;
     world.add(boardRoot, unitLayer, indicatorLayer);
     scene.add(world);
-    boardRoot.add(createLandscape());
+    const { landscape, terrain } = createLandscape();
+    boardRoot.add(landscape);
     const highlights = [];
     const indicators = [];
     for (let row = 0; row < BOARD_SIZE; row += 1) {
         for (let col = 0; col < BOARD_SIZE; col += 1) {
-            const highlight = new Mesh(new PlaneGeometry(TILE_SIZE, TILE_SIZE), new MeshBasicMaterial({
+            const x = col - 1.5;
+            const z = row - 1.5;
+            const highlightGeometry = new PlaneGeometry(TILE_SIZE, TILE_SIZE, 8, 8);
+            conformToTerrain(highlightGeometry, x, z, 0.004);
+            const highlight = new Mesh(highlightGeometry, new MeshBasicMaterial({
                 color: '#286a9c',
                 transparent: true,
                 opacity: 0,
                 depthWrite: false,
             }));
-            highlight.rotation.x = -Math.PI / 2;
-            highlight.position.set(col - 1.5, BOARD_TOP + 0.002, row - 1.5);
+            highlight.position.set(x, 0, z);
             highlight.visible = false;
             highlight.userData.position = { row, col };
             highlights.push(highlight);
             indicatorLayer.add(highlight);
-            const indicator = new Mesh(new CircleGeometry(0.19, 20), new MeshBasicMaterial({
+            const indicatorGeometry = new CircleGeometry(0.19, 20);
+            conformToTerrain(indicatorGeometry, x, z, 0.008);
+            const indicator = new Mesh(indicatorGeometry, new MeshBasicMaterial({
                 color: '#71808a',
                 transparent: true,
                 opacity: 0.72,
                 depthWrite: false,
             }));
-            indicator.rotation.x = -Math.PI / 2;
-            indicator.position.set(col - 1.5, BOARD_TOP + 0.006, row - 1.5);
+            indicator.position.set(x, 0, z);
             indicator.visible = false;
             indicators.push(indicator);
             indicatorLayer.add(indicator);
@@ -253,7 +283,9 @@ function createBattlefield(container, onCellActivate, onCellHover, portraitCanva
         const model = createUnitModel(unit.profession);
         colorModel(model, unit.faction);
         const scale = unit.profession === 'hero' && unit.faction === 'player' ? 0.525 : 0.5;
-        model.position.set(position.col - 1.5, BOARD_TOP - 0.09 * scale, position.row - 1.5);
+        const x = position.col - 1.5;
+        const z = position.row - 1.5;
+        model.position.set(x, terrainSurfaceHeight(x, z) - 0.09 * scale, z);
         model.scale.setScalar(scale);
         if (unit.faction === 'enemy') {
             model.rotation.y = Math.PI;
@@ -431,9 +463,10 @@ function createBattlefield(container, onCellActivate, onCellHover, portraitCanva
             return null;
         pointer.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
         raycaster.setFromCamera(pointer, camera);
-        const hit = raycaster.ray.intersectPlane(new Plane(new Vector3(0, 0, 1), -BOARD_TOP), new Vector3());
-        if (!hit)
+        const intersection = raycaster.intersectObject(terrain, false)[0];
+        if (!intersection)
             return null;
+        const hit = intersection.point;
         world.worldToLocal(hit);
         const col = Math.floor(hit.x + BOARD_SIZE / 2);
         const row = Math.floor(hit.z + BOARD_SIZE / 2);
@@ -596,7 +629,9 @@ function createBattlefield(container, onCellActivate, onCellHover, portraitCanva
             refreshTiles();
         },
         showInvalidCell(position) {
-            invalidMarker.position.set(position.col - 1.5, BOARD_TOP + 0.025, position.row - 1.5);
+            const x = position.col - 1.5;
+            const z = position.row - 1.5;
+            invalidMarker.position.set(x, terrainSurfaceHeight(x, z) + 0.025, z);
             invalidMarker.visible = true;
             renderer.render(scene, camera);
         },
