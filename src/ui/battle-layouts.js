@@ -67,5 +67,15 @@ function saveBattleLayout(storage, layout) {
     storage.setItem(LAYOUTS_KEY, JSON.stringify(layouts, null, 2));
 }
 
-Object.assign(SudoFront, { createBattleLayout, boardFromLayout, readBattleLayouts, saveBattleLayout });
+function deleteBattleLayout(storage, name) {
+    const layouts = readBattleLayouts(storage);
+    const index = layouts.findIndex((layout) => layout.name === name);
+    if (index === -1)
+        throw new Error('要删除的布局不存在，请重新打开布局列表。');
+    layouts.splice(index, 1);
+    storage.setItem(LAYOUTS_KEY, JSON.stringify(layouts, null, 2));
+    return layouts;
+}
+
+Object.assign(SudoFront, { createBattleLayout, boardFromLayout, readBattleLayouts, saveBattleLayout, deleteBattleLayout });
 })();

@@ -2,8 +2,8 @@
 'use strict';
 
 const SudoFront = globalThis.SudoFront;
-const { DEMO_ENEMIES, PROFESSIONS, getProfession, createEmptyBoard, checkPlacement, settleBattle, createBattlefield,
-    createBattleLayout, boardFromLayout, readBattleLayouts, saveBattleLayout } = SudoFront;
+const { PROFESSIONS, getProfession, createEmptyBoard, checkPlacement, settleBattle, createBattlefield,
+    createBattleLayout, boardFromLayout, readBattleLayouts, saveBattleLayout, deleteBattleLayout } = SudoFront;
 
 function initializeBattlefield() {
     const battlefieldElement = document.querySelector('#battlefield');
@@ -16,8 +16,10 @@ function initializeBattlefield() {
     const layoutList = document.querySelector('#layout-list');
     const confirmLoadLayoutButton = document.querySelector('#confirm-load-layout');
     const copyLayoutButton = document.querySelector('#copy-layout');
+    const deleteLayoutButton = document.querySelector('#delete-layout');
     const closeLayoutDialogButton = document.querySelector('#close-layout-dialog');
     const settleButton = document.querySelector('#settle-battlefield');
+    const undoButton = document.querySelector('#undo-battlefield');
     const logButton = document.querySelector('#toggle-battle-log');
     const logDrawer = document.querySelector('#battle-log');
     const logEntries = document.querySelector('#battle-log-entries');
@@ -35,8 +37,8 @@ function initializeBattlefield() {
     const closeUnitDrawerButton = document.querySelector('#close-unit-drawer');
     if (!battlefieldElement || !optionsElement || !enemyOptionsElement || !clearButton ||
         !saveLayoutButton || !loadLayoutButton || !layoutDialog || !layoutList ||
-        !confirmLoadLayoutButton || !copyLayoutButton || !closeLayoutDialogButton ||
-        !settleButton || !logButton || !logDrawer || !logEntries ||
+        !confirmLoadLayoutButton || !copyLayoutButton || !deleteLayoutButton || !closeLayoutDialogButton ||
+        !settleButton || !undoButton || !logButton || !logDrawer || !logEntries ||
         !feedbackElement || !tooltipElement || !tooltipProfession || !tooltipFaction ||
         !tooltipPower || !drawerElement || !portraitCanvas || !drawerProfession ||
         !drawerFaction || !drawerPower || !deleteUnitButton || !closeUnitDrawerButton) {
@@ -44,9 +46,6 @@ function initializeBattlefield() {
     }
 
     let board = createEmptyBoard();
-    DEMO_ENEMIES.forEach(({ row, col, profession }, index) => {
-        board[row][col] = { id: `enemy-${index}`, profession, faction: 'enemy', power: 0 };
-    });
     let selection = 'warrior';
     let selectedFaction = 'player';
     let heroPlaced = false;
@@ -57,6 +56,30 @@ function initializeBattlefield() {
     let morale = 1;
     let battlefield;
     let displayedLayouts = [];
+    const history = [];
+
+    function saveHistory() {
+        history.push({
+            board: board.map((row) => row.map((unit) => unit ? { ...unit } : null)),
+            morale,
+            heroPlaced,
+            unitSequence,
+            selection,
+            selectedFaction,
+            logs: Array.from(logEntries.children, (entry) => entry.textContent),
+        });
+        undoButton.disabled = false;
+    }
+
+    function showLogs(logs) {
+        logEntries.replaceChildren();
+        logs.forEach((message) => {
+            const entry = document.createElement('p');
+            entry.className = 'battle-log-entry';
+            entry.textContent = message;
+            logEntries.append(entry);
+        });
+    }
 
     function reportLayoutError(error) {
         console.error('布局操作失败:', error);
@@ -68,6 +91,16 @@ function initializeBattlefield() {
         if (!layout)
             throw new Error('请选择布局。');
         return layout;
+    }
+
+    function renderLayoutList(selectedIndex) {
+        layoutList.replaceChildren();
+        displayedLayouts.forEach((layout) => {
+            const option = document.createElement('option');
+            option.textContent = layout.name;
+            layoutList.append(option);
+        });
+        layoutList.selectedIndex = Math.min(selectedIndex, displayedLayouts.length - 1);
     }
 
     async function copyText(text) {
@@ -135,6 +168,7 @@ function initializeBattlefield() {
             battlefield.showInvalidCell(position);
             return;
         }
+        saveHistory();
         board[position.row][position.col] = {
             id: `${selectedFaction}-placed-${unitSequence++}`,
             profession: selection,
@@ -222,13 +256,7 @@ function initializeBattlefield() {
                 window.alert('没有已保存的布局。');
                 return;
             }
-            layoutList.replaceChildren();
-            displayedLayouts.forEach((layout) => {
-                const option = document.createElement('option');
-                option.textContent = layout.name;
-                layoutList.append(option);
-            });
-            layoutList.selectedIndex = 0;
+            renderLayoutList(0);
             layoutDialog.showModal();
         }
         catch (error) {
@@ -239,6 +267,7 @@ function initializeBattlefield() {
         try {
             const layout = selectedLayout();
             const nextBoard = boardFromLayout(layout);
+            saveHistory();
             board = nextBoard;
             morale = layout.morale;
             heroPlaced = board.some((row) => row.some((unit) =>
@@ -271,8 +300,26 @@ function initializeBattlefield() {
             reportLayoutError(error);
         }
     });
+    deleteLayoutButton.addEventListener('click', () => {
+        try {
+            const layout = selectedLayout();
+            if (!window.confirm(`确定删除布局“${layout.name}”吗？删除后无法恢复。`))
+                return;
+            const selectedIndex = layoutList.selectedIndex;
+            displayedLayouts = deleteBattleLayout(window.localStorage, layout.name);
+            renderLayoutList(selectedIndex);
+            if (displayedLayouts.length === 0)
+                layoutDialog.close();
+            feedbackElement.textContent = `布局“${layout.name}”已删除。`;
+        }
+        catch (error) {
+            reportLayoutError(error);
+        }
+    });
     closeLayoutDialogButton.addEventListener('click', () => layoutDialog.close());
     clearButton.addEventListener('click', () => {
+        if (morale !== 1 || board.some((row) => row.some(Boolean)))
+            saveHistory();
         board.forEach((row) => row.fill(null));
         heroPlaced = false;
         morale = 1;
@@ -284,24 +331,41 @@ function initializeBattlefield() {
         updateOptions();
         feedbackElement.textContent = '战场已清空。';
     });
+    undoButton.addEventListener('click', () => {
+        if (settling || history.length === 0)
+            return;
+        const previous = history.pop();
+        board = previous.board;
+        morale = previous.morale;
+        heroPlaced = previous.heroPlaced;
+        unitSequence = previous.unitSequence;
+        selection = previous.selection;
+        selectedFaction = previous.selectedFaction;
+        clearUnitSelection();
+        hoveredUnit = null;
+        tooltipElement.hidden = true;
+        showLogs(previous.logs);
+        battlefield.setSelection(selection);
+        battlefield.setMorale(morale);
+        battlefield.updateBoard(board);
+        updateOptions();
+        undoButton.disabled = history.length === 0;
+        feedbackElement.textContent = '已后撤一步。';
+    });
     settleButton.addEventListener('click', async () => {
         const result = settleBattle(board, morale);
+        saveHistory();
         settling = true;
         clearButton.disabled = true;
         settleButton.disabled = true;
+        undoButton.disabled = true;
         saveLayoutButton.disabled = true;
         loadLayoutButton.disabled = true;
         updateOptions();
         clearUnitSelection();
         hoveredUnit = null;
         tooltipElement.hidden = true;
-        logEntries.replaceChildren();
-        result.logs.forEach((message) => {
-            const entry = document.createElement('p');
-            entry.className = 'battle-log-entry';
-            entry.textContent = message;
-            logEntries.append(entry);
-        });
+        showLogs(result.logs);
         try {
             await battlefield.animateSettlement(result.rounds);
             feedbackElement.textContent = result.victory ? '结算完成，战斗胜利。' : '结算完成，仍有敌方单位。';
@@ -318,6 +382,7 @@ function initializeBattlefield() {
             settling = false;
             clearButton.disabled = false;
             settleButton.disabled = false;
+            undoButton.disabled = history.length === 0;
             saveLayoutButton.disabled = false;
             loadLayoutButton.disabled = false;
             updateOptions();
@@ -333,6 +398,8 @@ function initializeBattlefield() {
             feedbackElement.textContent = '请输入有效数值。';
             return;
         }
+        if (unit.power !== value)
+            saveHistory();
         unit.power = value;
         if (hoveredUnit === unit)
             tooltipPower.textContent = String(value);
@@ -346,6 +413,7 @@ function initializeBattlefield() {
         const unit = board[row][col];
         if (!unit)
             return;
+        saveHistory();
         board[row][col] = null;
         if (unit.faction === 'player' && unit.profession === 'hero')
             heroPlaced = false;

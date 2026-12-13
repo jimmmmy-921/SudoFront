@@ -8,12 +8,35 @@
   </head>
   <body>
     <main class="model-gallery">
-      <div id="model-options" class="unit-options model-gallery-options" role="group" aria-label="选择展示职业"></div>
-      <div id="model-stage" class="model-gallery-stage">
-        <canvas id="model-canvas" class="model-gallery-canvas" tabindex="0" aria-label="职业模型。拖动或使用方向键旋转视角。" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown"></canvas>
+      <div class="model-gallery-workspace">
+        <aside class="model-node-panel" aria-label="模型节点树">
+          <select id="model-options" class="model-gallery-options" aria-label="选择展示职业"></select>
+          <h2>节点树</h2>
+          <ul id="model-node-tree" class="model-node-tree" aria-label="模型节点"></ul>
+        </aside>
+        <div id="model-stage" class="model-gallery-stage">
+          <canvas id="model-canvas" class="model-gallery-canvas" tabindex="0" aria-label="职业模型。拖动或使用方向键旋转视角。" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown"></canvas>
+        </div>
+        <aside id="model-inspector" class="model-inspector" aria-label="属性检查器">
+          <h2>属性检查器</h2>
+          <div id="model-inspector-fields"></div>
+        </aside>
+      </div>
+      <div class="model-editor-actions" role="group" aria-label="模型编辑">
+        <button id="toggle-model-edit" class="clear-battlefield" type="button" aria-pressed="false">进入编辑模式</button>
+        <button class="clear-battlefield" type="button" data-transform-mode="translate" aria-pressed="false" disabled>移动</button>
+        <button class="clear-battlefield" type="button" data-transform-mode="rotate" aria-pressed="false" disabled>旋转</button>
+        <button class="clear-battlefield" type="button" data-transform-mode="scale" aria-pressed="false" disabled>缩放</button>
+        <button class="clear-battlefield" type="button" data-add-geometry="Box">添加 Box</button>
+        <button class="clear-battlefield" type="button" data-add-geometry="Sphere">添加 Sphere</button>
+        <button class="clear-battlefield" type="button" data-add-geometry="Plane">添加 Plane</button>
+        <button id="delete-model-node" class="clear-battlefield" type="button" disabled>删除元素</button>
+        <button id="export-model-js" class="clear-battlefield" type="button">导出模型 JS</button>
+        <button id="export-scene-js" class="clear-battlefield" type="button">导出场景 JS 模块</button>
       </div>
     </main>
     <script src="vendor/three.js"></script>
+    <script src="vendor/TransformControls.js"></script>
     <script src="src/domain/board.js"></script>
     <script src="src/content/units.js"></script>
     <script src="src/three/models/parts.js"></script>
@@ -23,6 +46,9 @@
     <script src="src/three/models/special.js"></script>
     <script src="src/three/models/hero.js"></script>
     <script src="src/three/models/index.js"></script>
+    <script src="src/three/model-editor.js"></script>
+    <script src="src/three/object-inspector.js"></script>
+    <script src="src/three/scene-export.js"></script>
     <script src="src/three/model-gallery.js"></script>
   </body>
 </html>

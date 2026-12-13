@@ -48,14 +48,22 @@ function statValue(unit) {
 
 function calculateCounterBonuses(board) {
     const bonuses = Array.from({ length: BOARD_SIZE }, () => Array(BOARD_SIZE).fill(0));
-    for (const { cells } of createRegions(board)) {
-        const enemyProfessions = new Set(cells
-            .filter(({ unit }) => unit?.faction === 'enemy')
-            .map(({ unit }) => unit.profession));
-        for (const { unit, row, col } of cells) {
+    for (let row = 0; row < BOARD_SIZE; row += 1) {
+        for (let col = 0; col < BOARD_SIZE; col += 1) {
+            const unit = board[row][col];
             const counteredProfession = unit?.faction === 'player' && COUNTERS[unit.profession];
-            if (counteredProfession && enemyProfessions.has(counteredProfession))
-                bonuses[row][col] += 1;
+            if (!counteredProfession)
+                continue;
+            for (let enemyRow = 0; enemyRow < BOARD_SIZE; enemyRow += 1) {
+                for (let enemyCol = 0; enemyCol < BOARD_SIZE; enemyCol += 1) {
+                    const enemy = board[enemyRow][enemyCol];
+                    const sameBox = Math.floor(row / BOX_SIZE) === Math.floor(enemyRow / BOX_SIZE) &&
+                        Math.floor(col / BOX_SIZE) === Math.floor(enemyCol / BOX_SIZE);
+                    if (enemy?.faction === 'enemy' && enemy.profession === counteredProfession &&
+                        (row === enemyRow || col === enemyCol || sameBox))
+                        bonuses[row][col] += 1;
+                }
+            }
         }
     }
     return bonuses;

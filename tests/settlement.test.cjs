@@ -30,7 +30,7 @@ test('没有我方单位的敌方区域跳过结算', () => {
   assert.equal(result.logs.some((entry) => entry.includes('第 1 轮·')), false);
 });
 
-test('单位在行与宫分别获得的克制加成会累计，并计入其他区域结算', () => {
+test('同行同宫的同一敌人只计算一次，克制加成计入其他区域结算', () => {
   const board = createEmptyBoard();
   board[0][0] = { id: 'player', faction: 'player', profession: 'warrior', power: 1 };
   board[0][1] = { id: 'row-enemy', faction: 'enemy', profession: 'assassin', threat: 5 };
@@ -39,8 +39,38 @@ test('单位在行与宫分别获得的克制加成会累计，并计入其他�
   const result = settleBattle(board);
   const columnLog = result.logs.find((entry) => entry.includes('第 1 列：'));
 
+  assert.equal(calculateCounterBonuses(board)[0][0], 1);
+  assert.match(columnLog, /我方战力 2，敌方威胁 5，未胜利/);
+});
+
+test('不同敌人的克制加成分别累计，同列同宫也只计一次', () => {
+  const board = createEmptyBoard();
+  board[0][0] = { faction: 'player', profession: 'warrior', power: 1 };
+  board[0][1] = { faction: 'enemy', profession: 'assassin', threat: 10 };
+  board[2][0] = { faction: 'enemy', profession: 'assassin', threat: 10 };
+  board[3][3] = { faction: 'enemy', profession: 'assassin', threat: 10 };
   assert.equal(calculateCounterBonuses(board)[0][0], 2);
-  assert.match(columnLog, /我方战力 3，敌方威胁 5，未胜利/);
+  board[0][1] = null;
+  board[1][0] = { faction: 'enemy', profession: 'assassin', threat: 10 };
+  assert.equal(calculateCounterBonuses(board)[0][0], 2);
+});
+
+test('每个被克制敌人各计一次，即使处于同一个区域', () => {
+  const board = createEmptyBoard();
+  board[0][0] = { faction: 'player', profession: 'warrior', power: 1 };
+  board[0][1] = { faction: 'enemy', profession: 'assassin', threat: 10 };
+  board[0][2] = { faction: 'enemy', profession: 'assassin', threat: 10 };
+  assert.equal(calculateCounterBonuses(board)[0][0], 2);
+});
+
+test('去重后的战力等于威胁时不能获胜', () => {
+  const board = createEmptyBoard();
+  board[0][0] = { faction: 'player', profession: 'warrior', power: 1 };
+  board[0][1] = { faction: 'enemy', profession: 'assassin', threat: 2 };
+  const result = settleBattle(board);
+  assert.equal(result.victory, false);
+  assert.equal(result.removedCount, 0);
+  assert.ok(result.logs.some((entry) => entry.includes('我方战力 2，敌方威胁 2，未胜利')));
 });
 
 test('区域胜利提升全体士气，并从下一轮和后续结算起生效', () => {

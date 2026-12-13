@@ -1,0 +1,14 @@
+
+{
+  "mcpServers": {
+    "blender": {
+      "type": "stdio",
+      "command": "/usr/local/bin/node",
+      "args": ["/Users/hrf/.local/share/blender-mcp-0.1.0-alpha.3/bin/blender-mcp.mjs"],
+      "env": {
+          "ARCHBENCH_MCP_ALLOW_SCRIPTS": "1"
+      }
+    }
+  }
+}
+

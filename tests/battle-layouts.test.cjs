@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 require('../src/domain/board.js');
 require('../src/content/units.js');
 require('../src/ui/battle-layouts.js');
-const { createEmptyBoard, createBattleLayout, boardFromLayout, readBattleLayouts, saveBattleLayout } = globalThis.SudoFront;
+const { createEmptyBoard, createBattleLayout, boardFromLayout, readBattleLayouts, saveBattleLayout, deleteBattleLayout } = globalThis.SudoFront;
 
 function createStorage() {
   const values = new Map();
@@ -52,4 +52,24 @@ test('拒绝无效的坐标、重复格子和非有限数值', () => {
   assert.throws(() => boardFromLayout({ ...layout, units: [unit, unit] }));
   assert.throws(() => boardFromLayout({ ...layout, units: [{ ...unit, power: NaN }] }));
   assert.throws(() => boardFromLayout({ ...layout, morale: 0 }));
+});
+
+test('删除选中的布局并保留其他布局，缺失或损坏时不写入', () => {
+  const storage = createStorage();
+  const board = createEmptyBoard();
+  saveBattleLayout(storage, createBattleLayout('甲', board, 1));
+  saveBattleLayout(storage, createBattleLayout('乙', board, 2));
+  deleteBattleLayout(storage, '甲');
+  assert.deepEqual(readBattleLayouts(storage).map((layout) => layout.name), ['乙']);
+  const stored = storage.getItem('sudofront.battle-layouts');
+  assert.throws(() => deleteBattleLayout(storage, '甲'), /不存在/);
+  assert.equal(storage.getItem('sudofront.battle-layouts'), stored);
+  const failingStorage = { getItem: storage.getItem, setItem: () => { throw new Error('存储不可用'); } };
+  assert.throws(() => deleteBattleLayout(failingStorage, '乙'), /存储不可用/);
+  assert.equal(storage.getItem('sudofront.battle-layouts'), stored);
+  deleteBattleLayout(storage, '乙');
+  assert.deepEqual(readBattleLayouts(storage), []);
+  storage.setItem('sudofront.battle-layouts', '{');
+  assert.throws(() => deleteBattleLayout(storage, '乙'), SyntaxError);
+  assert.equal(storage.getItem('sudofront.battle-layouts'), '{');
 });

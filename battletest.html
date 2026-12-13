@@ -21,6 +21,7 @@
       </section>
       <div class="player-panel">
         <div id="unit-options" class="unit-options" role="group" aria-label="选择我方单位职业"></div>
+        <button id="undo-battlefield" class="clear-battlefield" type="button" disabled>后撤</button>
         <button id="settle-battlefield" class="clear-battlefield" type="button">结算</button>
       </div>
       <aside id="battle-log" class="battle-log" hidden aria-label="结算日志">
@@ -32,6 +33,7 @@
         <div class="layout-dialog-actions">
           <button id="confirm-load-layout" class="clear-battlefield" type="button">加载</button>
           <button id="copy-layout" class="clear-battlefield" type="button">复制 JSON</button>
+          <button id="delete-layout" class="clear-battlefield" type="button">删除</button>
           <button id="close-layout-dialog" class="clear-battlefield" type="button">关闭</button>
         </div>
       </dialog>
@@ -57,6 +59,7 @@
     <script src="src/domain/board.js"></script>
     <script src="src/domain/settlement.js"></script>
     <script src="src/content/units.js"></script>
+    <script src="src/levels/generator.js"></script>
     <script src="src/ui/battle-layouts.js"></script>
     <script src="src/three/models/parts.js"></script>
     <script src="src/three/models/warrior.js"></script>

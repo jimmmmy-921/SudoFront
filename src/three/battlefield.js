@@ -2,36 +2,41 @@
 'use strict';
 
 const SudoFront = globalThis.SudoFront;
-const { AmbientLight, AnimationMixer, BoxGeometry, CircleGeometry, Color, ConeGeometry, CylinderGeometry, DirectionalLight, Group, IcosahedronGeometry, LoopOnce, Mesh, MeshBasicMaterial, MeshStandardMaterial, PCFSoftShadowMap, PerspectiveCamera, PlaneGeometry, Raycaster, Scene, SRGBColorSpace, Vector2, Vector3, WebGLRenderer } = globalThis.THREE;
-const { BOARD_SIZE, BOX_SIZE, calculateCounterBonuses, checkPlacement, createDefeatClip, createUnitModel, disposeMaterial } = SudoFront;
+const { AmbientLight, AnimationMixer, BoxGeometry, Color, ConeGeometry, CylinderGeometry, DirectionalLight, Group, IcosahedronGeometry, LoopOnce, Mesh, MeshBasicMaterial, MeshStandardMaterial, PCFSoftShadowMap, PerspectiveCamera, PlaneGeometry, Raycaster, RingGeometry, Scene, SRGBColorSpace, Vector2, Vector3, WebGLRenderer } = globalThis.THREE;
+const { BOARD_SIZE, BOX_SIZE, calculateCounterBonuses, checkPlacement, createDefeatClip, createSeededTerrainNoise, createUnitModel, disposeModel } = SudoFront;
 
 const BOARD_COLOR = '#e9ebec';
-const TILE_SIZE = 0.94;
-const BOARD_TOP = 0.15;
+const CELL_SIZE = 5;
+const TILE_SIZE = 0.94 * CELL_SIZE;
+const TERRAIN_STEP = 1;
+const TERRAIN_SIZE = 48 * CELL_SIZE;
+const FLAT_TERRAIN_HALF_SIZE = BOARD_SIZE * CELL_SIZE / 2;
+const terrainNoise = createSeededTerrainNoise(1);
 const MIN_PITCH = 15 * Math.PI / 180;
 const MAX_PITCH = 75 * Math.PI / 180;
 const PITCH_PER_PIXEL = Math.PI / 1800;
 
 function terrainHeight(x, z) {
-    const distance = Math.max(Math.abs(x), Math.abs(z));
-    const nearFade = Math.max(0, Math.min(1, (distance - 2.6) / 2));
-    const boardFade = Math.max(0, Math.min(1, (3.6 - distance)));
-    const edgeFade = Math.max(0, Math.min(1, (24 - distance) / 4));
-    const undulation = 0.5 + 0.25 * Math.sin(x * 0.8 + z * 0.35) + 0.25 * Math.cos(z * 0.75 - x * 0.3);
-    return BOARD_TOP + 0.07 * boardFade * undulation + 0.38 * nearFade * edgeFade * undulation;
+    const edgeDistance = Math.max(Math.abs(x), Math.abs(z));
+    const distance = Math.max(0, edgeDistance - FLAT_TERRAIN_HALF_SIZE);
+    const t = Math.min(1, distance / (TERRAIN_SIZE / 2 - FLAT_TERRAIN_HALF_SIZE));
+    const baseHeight = 20 * t * t * (3 - 2 * t);
+    const transition = Math.min(1, distance / (2 * CELL_SIZE));
+    const amplitude = 0.2 + 0.8 * transition * transition * (3 - 2 * transition);
+    return baseHeight + amplitude * terrainNoise(x / CELL_SIZE, z / CELL_SIZE);
 }
 
 function terrainSurfaceHeight(x, z) {
-    const x0 = Math.floor(x * 2) / 2;
-    const z0 = Math.floor(z * 2) / 2;
-    const dx = (x - x0) * 2;
-    const dz = (z - z0) * 2;
+    const x0 = Math.floor(x / TERRAIN_STEP) * TERRAIN_STEP;
+    const z0 = Math.floor(z / TERRAIN_STEP) * TERRAIN_STEP;
+    const dx = (x - x0) / TERRAIN_STEP;
+    const dz = (z - z0) / TERRAIN_STEP;
     const a = terrainHeight(x0, z0);
-    const b = terrainHeight(x0, z0 + 0.5);
-    const d = terrainHeight(x0 + 0.5, z0);
+    const b = terrainHeight(x0, z0 + TERRAIN_STEP);
+    const d = terrainHeight(x0 + TERRAIN_STEP, z0);
     if (dx + dz <= 1)
         return a + dx * (d - a) + dz * (b - a);
-    const c = terrainHeight(x0 + 0.5, z0 + 0.5);
+    const c = terrainHeight(x0 + TERRAIN_STEP, z0 + TERRAIN_STEP);
     return c + (1 - dx) * (b - c) + (1 - dz) * (d - c);
 }
 
@@ -48,21 +53,22 @@ function conformToTerrain(geometry, x, z, offset) {
 function createLandscape() {
     const landscape = new Group();
     const groundMaterial = new MeshStandardMaterial({ color: '#aeb8a1', roughness: 1, flatShading: true });
-    const ground = new Mesh(new PlaneGeometry(2000, 2000), groundMaterial);
+    const ground = new Mesh(new PlaneGeometry(2000 * CELL_SIZE, 2000 * CELL_SIZE), groundMaterial);
     ground.rotation.x = -Math.PI / 2;
-    ground.position.y = 0.14;
+    ground.position.y = -1 - 0.01 * CELL_SIZE;
     ground.receiveShadow = true;
     landscape.add(ground);
 
-    const terrainGeometry = new PlaneGeometry(48, 48, 96, 96);
+    const terrainSegments = TERRAIN_SIZE / TERRAIN_STEP;
+    const terrainGeometry = new PlaneGeometry(TERRAIN_SIZE, TERRAIN_SIZE, terrainSegments, terrainSegments);
+    terrainGeometry.rotateX(-Math.PI / 2);
     const positions = terrainGeometry.attributes.position;
     for (let i = 0; i < positions.count; i += 1) {
-        positions.setZ(i, terrainHeight(positions.getX(i), -positions.getY(i)) - 0.15);
+        positions.setY(i, terrainHeight(positions.getX(i), positions.getZ(i)));
     }
+    positions.needsUpdate = true;
     terrainGeometry.computeVertexNormals();
     const terrain = new Mesh(terrainGeometry, new MeshStandardMaterial({ color: '#aeb8a1', roughness: 1, flatShading: true }));
-    terrain.rotation.x = -Math.PI / 2;
-    terrain.position.y = 0.15;
     terrain.receiveShadow = true;
     landscape.add(terrain);
 
@@ -74,7 +80,8 @@ function createLandscape() {
     ];
     for (const [x, z, height] of trees) {
         const tree = new Group();
-        tree.position.set(x, terrainHeight(x, z), z);
+        tree.position.set(x * CELL_SIZE, terrainSurfaceHeight(x * CELL_SIZE, z * CELL_SIZE), z * CELL_SIZE);
+        tree.scale.setScalar(CELL_SIZE);
         const trunk = new Mesh(new CylinderGeometry(0.06, 0.09, height * 0.42, 5), new MeshStandardMaterial({ color: '#756553', roughness: 1 }));
         trunk.position.y = height * 0.21;
         const crown = new Mesh(new ConeGeometry(height * 0.28, height * 0.72, 6), new MeshStandardMaterial({ color: '#687e68', roughness: 1, flatShading: true }));
@@ -92,8 +99,8 @@ function createLandscape() {
     ];
     for (const [x, z, size] of rocks) {
         const rock = new Mesh(new IcosahedronGeometry(size, 0), new MeshStandardMaterial({ color: '#899087', roughness: 1, flatShading: true }));
-        rock.position.set(x, terrainHeight(x, z) + size * 0.22, z);
-        rock.scale.set(1.25, 0.65, 1);
+        rock.position.set(x * CELL_SIZE, terrainSurfaceHeight(x * CELL_SIZE, z * CELL_SIZE) + size * 0.22 * CELL_SIZE, z * CELL_SIZE);
+        rock.scale.set(1.25 * CELL_SIZE, 0.65 * CELL_SIZE, CELL_SIZE);
         rock.castShadow = true;
         rock.receiveShadow = true;
         landscape.add(rock);
@@ -107,7 +114,8 @@ function createLandscape() {
     ];
     for (const [x, z, radius, height] of mountains) {
         const mountain = new Mesh(new ConeGeometry(radius, height, 5), new MeshStandardMaterial({ color: '#99a59b', roughness: 1, flatShading: true }));
-        mountain.position.set(x, terrainHeight(x, z) + height * 0.4, z);
+        mountain.position.set(x * CELL_SIZE, terrainSurfaceHeight(x * CELL_SIZE, z * CELL_SIZE) + height * 0.4 * CELL_SIZE, z * CELL_SIZE);
+        mountain.scale.setScalar(CELL_SIZE);
         mountain.rotation.y = 0.3;
         landscape.add(mountain);
     }
@@ -118,8 +126,8 @@ function createBattlefield(container, onCellActivate, onCellHover, portraitCanva
     const scene = new Scene();
     scene.background = new Color(BOARD_COLOR);
     const camera = new PerspectiveCamera(35, 1, 0.1, 2000);
-    const targetHeight = 0.35;
-    const cameraDistance = 11;
+    const targetHeight = 0.35 * CELL_SIZE;
+    const cameraDistance = 11 * CELL_SIZE;
     let azimuth = Math.atan2(5.2, 6.2);
     let pitch = Math.PI / 4;
     camera.up.set(0, 0, 1);
@@ -149,13 +157,13 @@ function createBattlefield(container, onCellActivate, onCellHover, portraitCanva
     container.append(statBadgeLayer);
     scene.add(new AmbientLight('#ffffff', 1.1));
     const sun = new DirectionalLight('#ffffff', 2);
-    sun.position.set(-4, -5, 8);
+    sun.position.set(-4 * CELL_SIZE, -5 * CELL_SIZE, 8 * CELL_SIZE);
     sun.castShadow = true;
     sun.shadow.mapSize.set(1024, 1024);
-    sun.shadow.camera.left = -5;
-    sun.shadow.camera.right = 5;
-    sun.shadow.camera.top = 5;
-    sun.shadow.camera.bottom = -5;
+    sun.shadow.camera.left = -5 * CELL_SIZE;
+    sun.shadow.camera.right = 5 * CELL_SIZE;
+    sun.shadow.camera.top = 5 * CELL_SIZE;
+    sun.shadow.camera.bottom = -5 * CELL_SIZE;
     scene.add(sun);
     const boardRoot = new Group();
     const unitLayer = new Group();
@@ -170,10 +178,10 @@ function createBattlefield(container, onCellActivate, onCellHover, portraitCanva
     const indicators = [];
     for (let row = 0; row < BOARD_SIZE; row += 1) {
         for (let col = 0; col < BOARD_SIZE; col += 1) {
-            const x = col - 1.5;
-            const z = row - 1.5;
-            const highlightGeometry = new PlaneGeometry(TILE_SIZE, TILE_SIZE, 8, 8);
-            conformToTerrain(highlightGeometry, x, z, 0.004);
+            const x = (col - (BOARD_SIZE - 1) / 2) * CELL_SIZE;
+            const z = (row - (BOARD_SIZE - 1) / 2) * CELL_SIZE;
+            const highlightGeometry = new PlaneGeometry(TILE_SIZE, TILE_SIZE, 32, 32);
+            conformToTerrain(highlightGeometry, x, z, 0.004 * CELL_SIZE);
             const highlight = new Mesh(highlightGeometry, new MeshBasicMaterial({
                 color: '#286a9c',
                 transparent: true,
@@ -185,8 +193,8 @@ function createBattlefield(container, onCellActivate, onCellHover, portraitCanva
             highlight.userData.position = { row, col };
             highlights.push(highlight);
             indicatorLayer.add(highlight);
-            const indicatorGeometry = new CircleGeometry(0.19, 20);
-            conformToTerrain(indicatorGeometry, x, z, 0.008);
+            const indicatorGeometry = new RingGeometry(0, 0.19 * CELL_SIZE, 20, 5);
+            conformToTerrain(indicatorGeometry, x, z, 0.008 * CELL_SIZE);
             const indicator = new Mesh(indicatorGeometry, new MeshBasicMaterial({
                 color: '#71808a',
                 transparent: true,
@@ -202,10 +210,12 @@ function createBattlefield(container, onCellActivate, onCellHover, portraitCanva
     const invalidMarker = new Group();
     for (const angle of [-Math.PI / 4, Math.PI / 4]) {
         const bar = new Mesh(
-            new BoxGeometry(0.44, 0.015, 0.055),
+            new BoxGeometry(0.44 * CELL_SIZE, 0.015 * CELL_SIZE, 0.055 * CELL_SIZE, 16, 1, 2),
             new MeshBasicMaterial({ color: '#a64242' })
         );
         bar.rotation.y = angle;
+        bar.updateMatrix();
+        bar.userData.basePositions = bar.geometry.attributes.position.array.slice();
         invalidMarker.add(bar);
     }
     invalidMarker.visible = false;
@@ -255,12 +265,7 @@ function createBattlefield(container, onCellActivate, onCellHover, portraitCanva
     }
     function clearLayer(layer) {
         for (const child of [...layer.children]) {
-            child.traverse((object) => {
-                if (!(object instanceof Mesh))
-                    return;
-                object.geometry.dispose();
-                disposeMaterial(object.material);
-            });
+            disposeModel(child);
             layer.remove(child);
         }
     }
@@ -282,14 +287,28 @@ function createBattlefield(container, onCellActivate, onCellHover, portraitCanva
     function addUnit(unit, position) {
         const model = createUnitModel(unit.profession);
         colorModel(model, unit.faction);
-        const scale = unit.profession === 'hero' && unit.faction === 'player' ? 0.525 : 0.5;
-        const x = position.col - 1.5;
-        const z = position.row - 1.5;
-        model.position.set(x, terrainSurfaceHeight(x, z) - 0.09 * scale, z);
+        const scale = (unit.profession === 'hero' && unit.faction === 'player' ? 0.525 : 0.5) * CELL_SIZE;
+        const x = (position.col - (BOARD_SIZE - 1) / 2) * CELL_SIZE;
+        const z = (position.row - (BOARD_SIZE - 1) / 2) * CELL_SIZE;
+        model.position.set(x, 0, z);
         model.scale.setScalar(scale);
-        if (unit.faction === 'enemy') {
+        if (unit.faction === 'enemy')
             model.rotation.y = Math.PI;
-        }
+        model.updateMatrixWorld(true);
+        const vertex = new Vector3();
+        let groundOffset = -Infinity;
+        model.traverse((object) => {
+            if (!object.isMesh)
+                return;
+            const positions = object.geometry.getAttribute('position');
+            for (let i = 0; i < positions.count; i++) {
+                vertex.fromBufferAttribute(positions, i).applyMatrix4(object.matrixWorld);
+                groundOffset = Math.max(groundOffset, terrainSurfaceHeight(vertex.x, vertex.z) - vertex.y);
+            }
+        });
+        if (!Number.isFinite(groundOffset))
+            throw new Error(`Unit ${unit.id ?? ''} has no model vertices.`);
+        model.position.y = groundOffset;
         model.userData.position = position;
         unitLayer.add(model);
         addUnitStatBadge(unit, model);
@@ -320,7 +339,7 @@ function createBattlefield(container, onCellActivate, onCellHover, portraitCanva
         unitStatBadges.forEach(({ display, model, unit }) => {
             model.updateWorldMatrix(true, false);
             const anchor = model.localToWorld(new Vector3(0, 1.1, 0));
-            anchor.addScaledVector(cameraRight, 0.2).project(camera);
+            anchor.addScaledVector(cameraRight, 0.2 * CELL_SIZE).project(camera);
             const visible = anchor.z >= -1 && anchor.z <= 1 &&
                 anchor.x >= -1 && anchor.x <= 1 &&
                 anchor.y >= -1 && anchor.y <= 1;
@@ -403,7 +422,7 @@ function createBattlefield(container, onCellActivate, onCellHover, portraitCanva
                 throw new Error('Settlement animation could not find every defeated unit.');
             const mixers = models.map((model) => {
                 const mixer = new AnimationMixer(model);
-                const action = mixer.clipAction(clip);
+                const action = mixer.clipAction(createDefeatClip(model));
                 action.setLoop(LoopOnce, 1);
                 action.clampWhenFinished = true;
                 action.play();
@@ -441,12 +460,7 @@ function createBattlefield(container, onCellActivate, onCellHover, portraitCanva
         portraitRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
         portraitRenderer.setSize(width, height, false);
         if (portraitModel) {
-            portraitModel.traverse((object) => {
-                if (!(object instanceof Mesh))
-                    return;
-                object.geometry.dispose();
-                disposeMaterial(object.material);
-            });
+            disposeModel(portraitModel);
             portraitScene.remove(portraitModel);
         }
         portraitModel = createUnitModel(profession);
@@ -468,11 +482,11 @@ function createBattlefield(container, onCellActivate, onCellHover, portraitCanva
             return null;
         const hit = intersection.point;
         world.worldToLocal(hit);
-        const col = Math.floor(hit.x + BOARD_SIZE / 2);
-        const row = Math.floor(hit.z + BOARD_SIZE / 2);
+        const col = Math.floor(hit.x / CELL_SIZE + BOARD_SIZE / 2);
+        const row = Math.floor(hit.z / CELL_SIZE + BOARD_SIZE / 2);
         if (row < 0 || row >= BOARD_SIZE || col < 0 || col >= BOARD_SIZE ||
-            Math.abs(hit.x - (col - 1.5)) > TILE_SIZE / 2 ||
-            Math.abs(hit.z - (row - 1.5)) > TILE_SIZE / 2)
+            Math.abs(hit.x - (col - (BOARD_SIZE - 1) / 2) * CELL_SIZE) > TILE_SIZE / 2 ||
+            Math.abs(hit.z - (row - (BOARD_SIZE - 1) / 2) * CELL_SIZE) > TILE_SIZE / 2)
             return null;
         return { row, col };
     }
@@ -629,9 +643,21 @@ function createBattlefield(container, onCellActivate, onCellHover, portraitCanva
             refreshTiles();
         },
         showInvalidCell(position) {
-            const x = position.col - 1.5;
-            const z = position.row - 1.5;
-            invalidMarker.position.set(x, terrainSurfaceHeight(x, z) + 0.025, z);
+            const x = (position.col - (BOARD_SIZE - 1) / 2) * CELL_SIZE;
+            const z = (position.row - (BOARD_SIZE - 1) / 2) * CELL_SIZE;
+            const height = terrainSurfaceHeight(x, z);
+            invalidMarker.position.set(x, height + 0.025 * CELL_SIZE, z);
+            const vertex = new Vector3();
+            invalidMarker.children.forEach((bar) => {
+                const positions = bar.geometry.attributes.position;
+                const original = bar.userData.basePositions;
+                for (let i = 0; i < positions.count; i++) {
+                    vertex.fromArray(original, i * 3).applyMatrix4(bar.matrix);
+                    positions.setY(i, original[i * 3 + 1] + terrainSurfaceHeight(x + vertex.x, z + vertex.z) - height);
+                }
+                positions.needsUpdate = true;
+                bar.geometry.computeVertexNormals();
+            });
             invalidMarker.visible = true;
             renderer.render(scene, camera);
         },
@@ -649,12 +675,7 @@ function createBattlefield(container, onCellActivate, onCellHover, portraitCanva
             renderer.domElement.removeEventListener('wheel', handleWheel);
             renderer.domElement.removeEventListener('keydown', handleKeyDown);
             if (portraitModel) {
-                portraitModel.traverse((object) => {
-                    if (!(object instanceof Mesh))
-                        return;
-                    object.geometry.dispose();
-                    disposeMaterial(object.material);
-                });
+                disposeModel(portraitModel);
             }
             portraitRenderer?.dispose();
             clearLayer(unitLayer);
@@ -667,5 +688,5 @@ function createBattlefield(container, onCellActivate, onCellHover, portraitCanva
     };
 }
 
-Object.assign(SudoFront, { createBattlefield });
+Object.assign(SudoFront, { createBattlefield, createLandscape, terrainSurfaceHeight });
 })();

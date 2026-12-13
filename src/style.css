@@ -103,7 +103,7 @@ body {
 .unit-morale::before {
   position: absolute;
   z-index: -2;
-  inset: -4px;
+  inset: -6px -4px -2px;
   background: linear-gradient(145deg, #ffe678, #ff982e 35%, #ef4120 70%, #ffc04a);
   clip-path: polygon(
     50% 0%, 55% 12%, 64% 5%, 64% 18%, 73% 13%, 70% 29%, 79% 36%,
@@ -114,20 +114,6 @@ body {
   filter: drop-shadow(0 0 2px #f16a27);
   content: '';
   animation: morale-flame-flicker 900ms steps(1, end) infinite;
-}
-
-.unit-morale::after {
-  position: absolute;
-  z-index: -1;
-  inset: 2px;
-  background: #fff8ec;
-  clip-path: polygon(
-    50% 11%, 53% 21%, 61% 13%, 61% 25%, 68% 22%, 65% 34%, 75% 40%,
-    72% 51%, 78% 58%, 76% 69%, 72% 77%, 67% 84%, 60% 89%, 55% 92%,
-    50% 93%, 45% 92%, 40% 89%, 33% 84%, 28% 77%, 24% 69%, 22% 58%,
-    28% 51%, 25% 40%, 35% 34%, 32% 22%, 39% 25%, 39% 13%, 47% 21%
-  );
-  content: '';
 }
 
 .unit-morale[hidden] {
@@ -412,6 +398,9 @@ body {
 .battlefield-canvas:focus-visible,
 .clear-battlefield:focus-visible,
 .model-gallery-canvas:focus-visible,
+.model-node-option:focus-visible,
+.model-gallery-options:focus-visible,
+.model-inspector input:focus-visible,
 .unit-drawer input:focus-visible {
   outline: 3px solid #286a9c;
   outline-offset: 3px;
@@ -419,20 +408,179 @@ body {
 
 .model-gallery {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
   gap: 16px;
-  min-height: 100vh;
-  min-height: 100dvh;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 420px;
   padding: 20px;
 }
 
 .model-gallery-options {
-  width: min(100%, 380px);
-  margin: 0 auto;
+  display: block;
+  width: 100%;
+  margin: 0 0 16px;
+  padding: 8px;
+  color: inherit;
+  background: #fff;
+  border: 1px solid #c6cccf;
+  border-radius: 4px;
+  font: inherit;
+}
+
+.model-editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.model-editor-actions button[aria-pressed='true'] {
+  color: #174d7c;
+  background: #e1edf6;
+  border-color: #286a9c;
+}
+
+.model-editor-actions button:disabled {
+  color: #858b8e;
+  background: #dfe2e3;
+  cursor: not-allowed;
+}
+
+.model-gallery-workspace {
+  display: grid;
+  grid-template-columns: clamp(72px, 21vw, 260px) minmax(0, 1fr) clamp(72px, 21vw, 260px);
+  gap: 16px;
+  min-height: 0;
+}
+
+.model-node-panel,
+.model-inspector {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px;
+  background: #f7f8f8;
+  border: 1px solid #c6cccf;
+}
+
+.model-node-panel h2,
+.model-inspector h2 {
+  margin: 0 0 12px;
+  font-size: 16px;
+}
+
+.model-inspector fieldset {
+  min-width: 0;
+  margin: 0 0 12px;
+  padding: 8px;
+  border: 1px solid #c6cccf;
+}
+
+#model-inspector-fields {
+  min-width: 156px;
+}
+
+.model-inspector legend {
+  font-size: 13px;
+}
+
+.model-inspector label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0;
+  font-size: 12px;
+}
+
+.model-inspector input {
+  width: 100%;
+  min-width: 0;
+  font: inherit;
+}
+
+.model-inspector input[type='checkbox'] {
+  width: auto;
+  justify-self: start;
+}
+
+.model-inspector input[aria-invalid='true'] {
+  outline: 1px solid #a1323a;
+}
+
+@media (max-width: 760px) {
+  .model-gallery {
+    padding: 8px;
+    gap: 8px;
+  }
+
+  .model-gallery-workspace {
+    gap: 8px;
+  }
+
+  .model-node-panel,
+  .model-inspector {
+    padding: 6px;
+  }
+
+  .model-node-panel h2,
+  .model-inspector h2,
+  .model-gallery-options {
+    font-size: 12px;
+  }
+
+  .model-editor-actions {
+    gap: 4px;
+  }
+}
+
+.model-node-tree,
+.model-node-tree ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.model-node-tree {
+  min-width: max-content;
+}
+
+.model-node-tree ul {
+  padding-left: 12px;
+}
+
+.model-node-tree summary {
+  white-space: nowrap;
+}
+
+.model-node-option {
+  width: 100%;
+  padding: 6px 8px;
+  color: inherit;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.model-node-tree summary > .model-node-option {
+  width: calc(100% - 18px);
+}
+
+.model-node-option[aria-pressed='true'] {
+  color: #174d7c;
+  background: #e1edf6;
+  border-color: #286a9c;
 }
 
 .model-gallery-stage {
-  min-height: 320px;
+  min-width: 0;
+  min-height: 0;
 }
 
 .model-gallery-canvas {
