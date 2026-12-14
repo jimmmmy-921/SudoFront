@@ -58,13 +58,18 @@ function readBattleLayouts(storage) {
     return layouts;
 }
 
-function saveBattleLayout(storage, layout) {
+function saveBattleLayout(storage, layout, replaceExisting = false) {
     const layouts = readBattleLayouts(storage);
     boardFromLayout(layout);
-    if (layouts.some((saved) => saved.name === layout.name))
-        throw new Error('已存在同名布局，请使用其他名称。');
-    layouts.push(layout);
+    const index = layouts.findIndex((saved) => saved.name === layout.name);
+    if (index !== -1 && !replaceExisting)
+        throw new Error('已存在同名布局，请确认后更新。');
+    if (index === -1)
+        layouts.push(layout);
+    else
+        layouts[index] = layout;
     storage.setItem(LAYOUTS_KEY, JSON.stringify(layouts, null, 2));
+    return index !== -1;
 }
 
 function deleteBattleLayout(storage, name) {

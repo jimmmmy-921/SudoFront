@@ -48,6 +48,7 @@ function createInterface() {
     const context = vm.createContext({ document, window: { localStorage: storage }, console });
     for (const file of ['src/domain/board.js', 'src/domain/settlement.js', 'src/content/units.js', 'src/ui/battle-layouts.js'])
         vm.runInContext(fs.readFileSync(path.join(__dirname, '..', file), 'utf8'), context);
+    context.SudoFront.DEMO_ENEMIES = [];
 
     const battlefield = {
         updateBoard(board) { this.board = board; },
@@ -94,7 +95,7 @@ test('后撤结算恢复单位、士气和日志，并可连续撤销数值与�
     assert.equal(battlefield.morale, 1);
     assert.equal(element('battle-log-entries').children.length, 0);
     click('undo-battlefield');
-    assert.equal(battlefield.board[0][0].power, 0);
+    assert.equal(battlefield.board[0][0].power, 2);
     click('undo-battlefield');
     assert.equal(battlefield.board[0][1], null);
     click('undo-battlefield');

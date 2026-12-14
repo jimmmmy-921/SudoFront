@@ -96,6 +96,8 @@ function disposeModel(model) {
             return;
         object.geometry.dispose();
         disposeMaterial(object.material);
+        if (object.isInstancedMesh)
+            object.dispose();
     });
 }
 

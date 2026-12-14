@@ -32,13 +32,19 @@ test('保存并恢复双方单位、数值和士气，JSON 可独立使用', () 
   assert.equal(restored[1][1], null);
 });
 
-test('多个布局独立保存，同名或损坏数据不会覆盖已有数据', () => {
+test('多个布局独立保存，同名布局仅在确认更新时覆盖', () => {
   const storage = createStorage();
   const board = createEmptyBoard();
   saveBattleLayout(storage, createBattleLayout('甲', board, 1));
   saveBattleLayout(storage, createBattleLayout('乙', board, 2));
   assert.throws(() => saveBattleLayout(storage, createBattleLayout('甲', board, 1)), /同名/);
   assert.deepEqual(readBattleLayouts(storage).map((layout) => layout.name), ['甲', '乙']);
+  board[0][0] = { profession: 'warrior', faction: 'player', power: 5 };
+  assert.equal(saveBattleLayout(storage, createBattleLayout('甲', board, 3), true), true);
+  const updated = readBattleLayouts(storage);
+  assert.deepEqual(updated.map((layout) => layout.name), ['甲', '乙']);
+  assert.equal(updated[0].morale, 3);
+  assert.equal(updated[0].units[0].power, 5);
 
   storage.setItem('sudofront.battle-layouts', '{');
   assert.throws(() => saveBattleLayout(storage, createBattleLayout('丙', board, 1)), SyntaxError);

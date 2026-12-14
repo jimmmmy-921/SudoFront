@@ -2,7 +2,7 @@
 'use strict';
 
 const SudoFront = globalThis.SudoFront;
-const { AmbientLight, AnimationMixer, BoxGeometry, Color, ConeGeometry, CylinderGeometry, DirectionalLight, Group, IcosahedronGeometry, LoopOnce, Mesh, MeshBasicMaterial, MeshStandardMaterial, PCFSoftShadowMap, PerspectiveCamera, PlaneGeometry, Raycaster, RingGeometry, Scene, SRGBColorSpace, Vector2, Vector3, WebGLRenderer } = globalThis.THREE;
+const { AmbientLight, AnimationMixer, BoxGeometry, BufferGeometry, Color, ConeGeometry, CylinderGeometry, DirectionalLight, DoubleSide, Float32BufferAttribute, Group, IcosahedronGeometry, InstancedMesh, LoopOnce, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, PCFSoftShadowMap, PerspectiveCamera, PlaneGeometry, Quaternion, Raycaster, Scene, SRGBColorSpace, Vector2, Vector3, WebGLRenderer } = globalThis.THREE;
 const { BOARD_SIZE, BOX_SIZE, calculateCounterBonuses, checkPlacement, createDefeatClip, createSeededTerrainNoise, createUnitModel, disposeModel } = SudoFront;
 
 const BOARD_COLOR = '#e9ebec';
@@ -12,9 +12,15 @@ const TERRAIN_STEP = 1;
 const TERRAIN_SIZE = 48 * CELL_SIZE;
 const FLAT_TERRAIN_HALF_SIZE = BOARD_SIZE * CELL_SIZE / 2;
 const terrainNoise = createSeededTerrainNoise(1);
+const grassNoise = createSeededTerrainNoise(734);
+const grassEdgeNoise = createSeededTerrainNoise(735);
 const MIN_PITCH = 15 * Math.PI / 180;
 const MAX_PITCH = 75 * Math.PI / 180;
 const PITCH_PER_PIXEL = Math.PI / 1800;
+const AZIMUTH_PER_PIXEL = 0.005;
+const PALACE_GAP = 0.5;
+const GRASS_SPACING = 0.72;
+const GRASS_HEIGHT = 1;
 
 function terrainHeight(x, z) {
     const edgeDistance = Math.max(Math.abs(x), Math.abs(z));
@@ -50,6 +56,104 @@ function conformToTerrain(geometry, x, z, offset) {
     geometry.computeVertexNormals();
 }
 
+function createGrassGeometry() {
+    const blades = [
+        [-0.22, 0, -0.04, -0.32, 0.74, -0.08, -0.27, 0.62, -0.04],
+        [0.12, 0, -0.2, 0.31, 0.9, -0.28, 0.18, 0.76, -0.22],
+        [0.04, 0, 0.18, -0.07, 1, 0.33, 0.01, 0.82, 0.22],
+        [0.25, 0, 0.08, 0.38, 0.7, 0.16, 0.29, 0.58, 0.11],
+    ];
+    const positions = [];
+    for (const [bx, by, bz, tx, ty, tz, mx, my, mz] of blades) {
+        const width = 0.075;
+        positions.push(
+            bx - width, by, bz,
+            bx + width, by, bz,
+            mx, my, mz,
+            bx - width, by, bz,
+            mx, my, mz,
+            tx, ty, tz
+        );
+    }
+    const geometry = new BufferGeometry();
+    geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
+    geometry.scale(1, GRASS_HEIGHT, 1);
+    geometry.computeVertexNormals();
+    return geometry;
+}
+
+function createPalaceGrass() {
+    const palaceSize = BOX_SIZE * CELL_SIZE;
+    const halfGap = PALACE_GAP / 2;
+    const bladeClearance = 0.35;
+    const outerEdge = FLAT_TERRAIN_HALF_SIZE;
+    const edgeVariation = 1.45;
+    const gapVariation = 0.12;
+    const cornerRadius = 1.8;
+    const palaceCenters = [-palaceSize / 2, palaceSize / 2];
+    const positions = [];
+    for (const centerX of palaceCenters) {
+        for (const centerZ of palaceCenters) {
+            for (let baseX = centerX - palaceSize / 2; baseX <= centerX + palaceSize / 2; baseX += GRASS_SPACING) {
+                for (let baseZ = centerZ - palaceSize / 2; baseZ <= centerZ + palaceSize / 2; baseZ += GRASS_SPACING) {
+                    const x = baseX + grassNoise(baseX * 0.9, baseZ * 0.9) * GRASS_SPACING * 0.42;
+                    const z = baseZ + grassNoise(baseZ * 0.8 + 31, baseX * 0.8 - 17) * GRASS_SPACING * 0.42;
+                    const leftOuter = -outerEdge + grassEdgeNoise(z * 0.45, centerX) * edgeVariation;
+                    const rightOuter = outerEdge + grassEdgeNoise(z * 0.45 + 23, centerX + 9) * edgeVariation;
+                    const backOuter = -outerEdge + grassEdgeNoise(x * 0.45 + 7, centerZ) * edgeVariation;
+                    const frontOuter = outerEdge + grassEdgeNoise(x * 0.45 - 19, centerZ + 13) * edgeVariation;
+                    const xGap = halfGap + bladeClearance + grassNoise(z * 0.24 + 43, centerX) * gapVariation;
+                    const zGap = halfGap + bladeClearance + grassNoise(x * 0.24 - 29, centerZ) * gapVariation;
+                    const minX = centerX < 0 ? leftOuter : xGap;
+                    const maxX = centerX < 0 ? -xGap : rightOuter;
+                    const minZ = centerZ < 0 ? backOuter : zGap;
+                    const maxZ = centerZ < 0 ? -zGap : frontOuter;
+                    if (x < minX || x > maxX || z < minZ || z > maxZ)
+                        continue;
+                    const distanceX = Math.min(x - minX, maxX - x);
+                    const distanceZ = Math.min(z - minZ, maxZ - z);
+                    if (distanceX < cornerRadius && distanceZ < cornerRadius) {
+                        const dx = cornerRadius - distanceX;
+                        const dz = cornerRadius - distanceZ;
+                        if (dx * dx + dz * dz > cornerRadius * cornerRadius)
+                            continue;
+                    }
+                    positions.push({ x, z });
+                }
+            }
+        }
+    }
+
+    const grass = new InstancedMesh(
+        createGrassGeometry(),
+        new MeshStandardMaterial({
+            color: '#66844d',
+            roughness: 1,
+            side: DoubleSide,
+            flatShading: true,
+        }),
+        positions.length
+    );
+    const matrix = new Matrix4();
+    const quaternion = new Quaternion();
+    const scale = new Vector3(1, 1, 1);
+    const position = new Vector3();
+    const upAxis = new Vector3(0, 1, 0);
+    positions.forEach(({ x, z }, index) => {
+        const rotation = (grassNoise(x * 0.7 + 101, z * 0.7 - 53) + 1) * Math.PI;
+        quaternion.setFromAxisAngle(upAxis, rotation);
+        position.set(x, terrainSurfaceHeight(x, z) + 0.01, z);
+        scale.y = 0.9 + (grassNoise(x * 0.6 - 89, z * 0.6 + 47) + 1) * 0.1;
+        matrix.compose(position, quaternion, scale);
+        grass.setMatrixAt(index, matrix);
+    });
+    grass.instanceMatrix.needsUpdate = true;
+    grass.castShadow = true;
+    grass.receiveShadow = true;
+    grass.name = 'palace-grass';
+    return grass;
+}
+
 function createLandscape() {
     const landscape = new Group();
     const groundMaterial = new MeshStandardMaterial({ color: '#aeb8a1', roughness: 1, flatShading: true });
@@ -71,6 +175,7 @@ function createLandscape() {
     const terrain = new Mesh(terrainGeometry, new MeshStandardMaterial({ color: '#aeb8a1', roughness: 1, flatShading: true }));
     terrain.receiveShadow = true;
     landscape.add(terrain);
+    landscape.add(createPalaceGrass());
 
     const trees = [
         [-4.4, -3.2, 0.95], [-5.8, -1.2, 1.15], [-3.8, 4.6, 1.05],
@@ -175,13 +280,13 @@ function createBattlefield(container, onCellActivate, onCellHover, portraitCanva
     const { landscape, terrain } = createLandscape();
     boardRoot.add(landscape);
     const highlights = [];
-    const indicators = [];
+    const placementIndicators = [];
     for (let row = 0; row < BOARD_SIZE; row += 1) {
         for (let col = 0; col < BOARD_SIZE; col += 1) {
             const x = (col - (BOARD_SIZE - 1) / 2) * CELL_SIZE;
             const z = (row - (BOARD_SIZE - 1) / 2) * CELL_SIZE;
             const highlightGeometry = new PlaneGeometry(TILE_SIZE, TILE_SIZE, 32, 32);
-            conformToTerrain(highlightGeometry, x, z, 0.004 * CELL_SIZE);
+            conformToTerrain(highlightGeometry, x, z, GRASS_HEIGHT + 0.004 * CELL_SIZE);
             const highlight = new Mesh(highlightGeometry, new MeshBasicMaterial({
                 color: '#286a9c',
                 transparent: true,
@@ -193,18 +298,6 @@ function createBattlefield(container, onCellActivate, onCellHover, portraitCanva
             highlight.userData.position = { row, col };
             highlights.push(highlight);
             indicatorLayer.add(highlight);
-            const indicatorGeometry = new RingGeometry(0, 0.19 * CELL_SIZE, 20, 5);
-            conformToTerrain(indicatorGeometry, x, z, 0.008 * CELL_SIZE);
-            const indicator = new Mesh(indicatorGeometry, new MeshBasicMaterial({
-                color: '#71808a',
-                transparent: true,
-                opacity: 0.72,
-                depthWrite: false,
-            }));
-            indicator.position.set(x, 0, z);
-            indicator.visible = false;
-            indicators.push(indicator);
-            indicatorLayer.add(indicator);
         }
     }
     const invalidMarker = new Group();
@@ -235,6 +328,7 @@ function createBattlefield(container, onCellActivate, onCellHover, portraitCanva
     let morale = 1;
     let board = Array.from({ length: BOARD_SIZE }, () => Array.from({ length: BOARD_SIZE }, () => null));
     let selection = 'warrior';
+    let selectionFaction = 'player';
     let focusedCell = { row: 0, col: 0 };
     let hoveredCell = null;
     let selectedCell = null;
@@ -258,7 +352,7 @@ function createBattlefield(container, onCellActivate, onCellHover, portraitCanva
             highlight.visible = Boolean(isWinning || isHovered || isSelected || isFocused);
             highlight.material.color.set(isWinning ? '#e5b72f' : '#286a9c');
             highlight.material.opacity = isWinning ? 0.6 : (isSelected ? 0.4 : (isHovered ? 0.3 : 0.24));
-            indicators[index].visible = !unit && result.valid;
+            placementIndicators[index].visible = !unit && result.valid;
         });
         positionUnitStatBadges();
         renderer.render(scene, camera);
@@ -283,6 +377,40 @@ function createBattlefield(container, onCellActivate, onCellHover, portraitCanva
         });
         refreshUnitStatBadges();
         refreshTiles();
+    }
+    function clearPlacementIndicators() {
+        for (const indicator of placementIndicators)
+            disposeModel(indicator);
+        indicatorLayer.remove(...placementIndicators);
+        placementIndicators.length = 0;
+    }
+    function updatePlacementIndicators() {
+        clearPlacementIndicators();
+        for (let row = 0; row < BOARD_SIZE; row += 1) {
+            for (let col = 0; col < BOARD_SIZE; col += 1) {
+                const indicator = createUnitModel(selection);
+                colorModel(indicator, selectionFaction);
+                indicator.traverse((object) => {
+                    if (!object.isMesh)
+                        return;
+                    for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
+                        material.transparent = true;
+                        material.opacity = 0.2;
+                        material.depthWrite = false;
+                    }
+                });
+                const x = (col - (BOARD_SIZE - 1) / 2) * CELL_SIZE;
+                const z = (row - (BOARD_SIZE - 1) / 2) * CELL_SIZE;
+                const modelScale = (selection === 'hero' && selectionFaction === 'player' ? 0.525 : 0.5) * CELL_SIZE;
+                indicator.position.set(x, terrainSurfaceHeight(x, z) - 0.09 * modelScale + GRASS_HEIGHT, z);
+                indicator.scale.setScalar(modelScale);
+                if (selectionFaction === 'enemy')
+                    indicator.rotation.y = Math.PI;
+                indicator.visible = false;
+                placementIndicators.push(indicator);
+                indicatorLayer.add(indicator);
+            }
+        }
     }
     function addUnit(unit, position) {
         const model = createUnitModel(unit.profession);
@@ -327,9 +455,15 @@ function createBattlefield(container, onCellActivate, onCellHover, portraitCanva
         multiply.textContent = '×';
         const moraleBadge = document.createElement('span');
         moraleBadge.className = 'unit-morale';
+        const moraleValue = document.createElement('span');
+        moraleValue.className = 'unit-morale-value';
+        const moraleGain = document.createElement('span');
+        moraleGain.className = 'unit-morale-gain';
+        moraleGain.hidden = true;
+        moraleBadge.append(moraleValue, moraleGain);
         display.append(badge, multiply, moraleBadge);
         statBadgeLayer.append(display);
-        unitStatBadges.push({ display, badge, multiply, moraleBadge, model, unit });
+        unitStatBadges.push({ display, badge, multiply, moraleBadge, moraleValue, moraleGain, model, unit });
     }
     function positionUnitStatBadges() {
         camera.updateMatrixWorld(true);
@@ -356,7 +490,7 @@ function createBattlefield(container, onCellActivate, onCellHover, portraitCanva
     }
     function refreshUnitStatBadges() {
         const counterBonuses = calculateCounterBonuses(board);
-        unitStatBadges.forEach(({ badge, multiply, moraleBadge, unit, model }) => {
+        unitStatBadges.forEach(({ badge, multiply, moraleBadge, moraleValue, unit, model }) => {
             const value = unit.faction === 'enemy' ? unit.threat ?? unit.power : unit.power;
             if (!Number.isFinite(value))
                 throw new Error(`Unit ${unit.id ?? ''} has no valid ${unit.faction === 'enemy' ? 'threat' : 'power'} value.`);
@@ -364,7 +498,7 @@ function createBattlefield(container, onCellActivate, onCellHover, portraitCanva
             const counterBonus = unit.faction === 'player' ? counterBonuses[row][col] : 0;
             badge.textContent = `${value}${counterBonus ? `+${counterBonus}` : ''}`;
             moraleBadge.hidden = unit.faction !== 'player' || morale === 1;
-            moraleBadge.textContent = String(morale);
+            moraleValue.textContent = String(morale);
             multiply.hidden = moraleBadge.hidden;
         });
         positionUnitStatBadges();
@@ -374,6 +508,20 @@ function createBattlefield(container, onCellActivate, onCellHover, portraitCanva
             throw new Error('Morale must be a finite value of at least 1.');
         morale = value;
         refreshUnitStatBadges();
+    }
+    function showMoraleGain(amount, nextMorale) {
+        setMorale(nextMorale);
+        unitStatBadges.forEach(({ moraleGain, unit }) => {
+            if (unit.faction !== 'player')
+                return;
+            moraleGain.textContent = `+${amount}`;
+            moraleGain.hidden = false;
+        });
+    }
+    function hideMoraleGain() {
+        unitStatBadges.forEach(({ moraleGain }) => {
+            moraleGain.hidden = true;
+        });
     }
     function animateFrames(duration, update) {
         return new Promise((resolve, reject) => {
@@ -420,6 +568,7 @@ function createBattlefield(container, onCellActivate, onCellHover, portraitCanva
             });
             if (models.length !== defeated.size)
                 throw new Error('Settlement animation could not find every defeated unit.');
+            showMoraleGain(round.moraleGain ?? defeated.size, round.morale);
             const mixers = models.map((model) => {
                 const mixer = new AnimationMixer(model);
                 const action = mixer.clipAction(createDefeatClip(model));
@@ -429,6 +578,7 @@ function createBattlefield(container, onCellActivate, onCellHover, portraitCanva
                 return mixer;
             });
             await animateFrames(clip.duration, (delta) => mixers.forEach((mixer) => mixer.update(delta)));
+            hideMoraleGain();
             mixers.forEach((mixer, index) => {
                 mixer.stopAllAction();
                 mixer.uncacheRoot(models[index]);
@@ -574,13 +724,19 @@ function createBattlefield(container, onCellActivate, onCellHover, portraitCanva
         refreshTiles();
     }
     function handleWheel(event) {
+        if (event.ctrlKey)
+            return;
         event.preventDefault();
         const deltaMultiplier = event.deltaMode === 1 ? 16 :
             event.deltaMode === 2 ? renderer.domElement.clientHeight : 1;
+        azimuth += event.deltaX * deltaMultiplier * AZIMUTH_PER_PIXEL;
         pitch = Math.max(MIN_PITCH, Math.min(
             MAX_PITCH,
-            pitch + event.deltaY * deltaMultiplier * PITCH_PER_PIXEL
+            pitch - event.deltaY * deltaMultiplier * PITCH_PER_PIXEL
         ));
+        hoveredCell = null;
+        onCellHover(null, event);
+        invalidMarker.visible = false;
         updateCamera();
         positionUnitStatBadges();
         renderer.render(scene, camera);
@@ -626,6 +782,7 @@ function createBattlefield(container, onCellActivate, onCellHover, portraitCanva
     }
     const resizeObserver = new ResizeObserver(resize);
     resizeObserver.observe(container);
+    updatePlacementIndicators();
     resize();
     return {
         updateBoard,
@@ -637,16 +794,18 @@ function createBattlefield(container, onCellActivate, onCellHover, portraitCanva
             refreshTiles();
         },
         renderPortrait,
-        setSelection(profession) {
+        setSelection(profession, faction = 'player') {
             selection = profession;
+            selectionFaction = faction;
             invalidMarker.visible = false;
+            updatePlacementIndicators();
             refreshTiles();
         },
         showInvalidCell(position) {
             const x = (position.col - (BOARD_SIZE - 1) / 2) * CELL_SIZE;
             const z = (position.row - (BOARD_SIZE - 1) / 2) * CELL_SIZE;
             const height = terrainSurfaceHeight(x, z);
-            invalidMarker.position.set(x, height + 0.025 * CELL_SIZE, z);
+            invalidMarker.position.set(x, height + GRASS_HEIGHT + 0.025 * CELL_SIZE, z);
             const vertex = new Vector3();
             invalidMarker.children.forEach((bar) => {
                 const positions = bar.geometry.attributes.position;
@@ -680,6 +839,7 @@ function createBattlefield(container, onCellActivate, onCellHover, portraitCanva
             portraitRenderer?.dispose();
             clearLayer(unitLayer);
             clearUnitStatBadges();
+            clearPlacementIndicators();
             clearLayer(boardRoot);
             clearLayer(indicatorLayer);
             renderer.dispose();
@@ -688,5 +848,5 @@ function createBattlefield(container, onCellActivate, onCellHover, portraitCanva
     };
 }
 
-Object.assign(SudoFront, { createBattlefield, createLandscape, terrainSurfaceHeight });
+Object.assign(SudoFront, { createBattlefield, createGrassGeometry, createLandscape, createPalaceGrass, terrainSurfaceHeight });
 })();

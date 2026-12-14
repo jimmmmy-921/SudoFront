@@ -122,13 +122,15 @@ function settleBattle(board, initialMorale = 1) {
                     defeated.add(`${row}:${col}`);
             }
         }
-        morale += winners.length;
+        const moraleGain = defeated.size;
+        morale += moraleGain;
         rounds.push({
             regions: winners.map(({ cells }) => cells.map(({ row, col }) => ({ row, col }))),
             defeated: [...defeated].map((key) => {
                 const [row, col] = key.split(':').map(Number);
                 return { row, col };
             }),
+            moraleGain,
             morale,
         });
         for (const key of defeated) {
@@ -136,7 +138,7 @@ function settleBattle(board, initialMorale = 1) {
             nextBoard[row][col] = null;
         }
         removedCount += defeated.size;
-        logs.push(`第 ${round} 轮同时占领 ${winners.map(({ label }) => label).join('、')}，消灭敌方 ${defeated.size} 个单位。`);
+        logs.push(`第 ${round} 轮同时占领 ${winners.map(({ label }) => label).join('、')}，消灭敌方 ${defeated.size} 个单位，士气 +${moraleGain}。`);
         round += 1;
     }
 

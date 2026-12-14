@@ -2,7 +2,7 @@
 'use strict';
 
 const SudoFront = globalThis.SudoFront;
-const { PROFESSIONS, getProfession, createEmptyBoard, checkPlacement, settleBattle, createBattlefield,
+const { PROFESSIONS, DEMO_ENEMIES, getProfession, createEmptyBoard, checkPlacement, settleBattle, createBattlefield,
     createBattleLayout, boardFromLayout, readBattleLayouts, saveBattleLayout, deleteBattleLayout } = SudoFront;
 
 function initializeBattlefield() {
@@ -46,6 +46,15 @@ function initializeBattlefield() {
     }
 
     let board = createEmptyBoard();
+    DEMO_ENEMIES.forEach(({ row, col, profession, threat }, index) => {
+        board[row][col] = {
+            id: `enemy-${index}`,
+            profession,
+            faction: 'enemy',
+            power: threat,
+            threat,
+        };
+    });
     let selection = 'warrior';
     let selectedFaction = 'player';
     let heroPlaced = false;
@@ -137,7 +146,7 @@ function initializeBattlefield() {
         selectedPosition = { ...position };
         drawerProfession.textContent = getProfession(unit.profession).name;
         drawerFaction.textContent = unit.faction === 'enemy' ? '敌方' : '我方';
-        drawerPower.value = String(unit.power);
+        drawerPower.value = String(unit.faction === 'enemy' ? unit.threat ?? unit.power : unit.power);
         drawerElement.hidden = false;
         battlefield.setSelectedCell(selectedPosition);
         battlefield.renderPortrait(unit.profession, unit.faction);
@@ -173,7 +182,7 @@ function initializeBattlefield() {
             id: `${selectedFaction}-placed-${unitSequence++}`,
             profession: selection,
             faction: selectedFaction,
-            power: 0,
+            power: selectedFaction === 'player' ? 2 : 0,
         };
         const factionName = selectedFaction === 'enemy' ? '敌方' : '我方';
         feedbackElement.textContent = `${factionName}${getProfession(selection).name}已部署到第 ${position.row + 1} 行、第 ${position.col + 1} 列。`;
@@ -181,7 +190,7 @@ function initializeBattlefield() {
             heroPlaced = true;
             selection = 'warrior';
             selectedFaction = 'player';
-            battlefield.setSelection(selection);
+            battlefield.setSelection(selection, selectedFaction);
         }
         battlefield.updateBoard(board);
         updateOptions();
@@ -198,7 +207,7 @@ function initializeBattlefield() {
             button.addEventListener('click', () => {
                 selection = profession.id;
                 selectedFaction = faction;
-                battlefield.setSelection(selection);
+                battlefield.setSelection(selection, selectedFaction);
                 updateOptions();
                 feedbackElement.textContent = `${faction === 'enemy' ? '敌方' : '我方'}${profession.name}已选中，点击空格放置。`;
             });
@@ -218,7 +227,7 @@ function initializeBattlefield() {
         hoveredUnit = unit;
         tooltipProfession.textContent = getProfession(unit.profession).name;
         tooltipFaction.textContent = unit.faction === 'enemy' ? '敌方' : '我方';
-        tooltipPower.textContent = String(unit.power);
+        tooltipPower.textContent = String(unit.faction === 'enemy' ? unit.threat ?? unit.power : unit.power);
         tooltipElement.hidden = false;
         const maxLeft = Math.max(8, window.innerWidth - tooltipElement.offsetWidth - 8);
         const maxTop = Math.max(8, window.innerHeight - tooltipElement.offsetHeight - 8);
@@ -242,8 +251,11 @@ function initializeBattlefield() {
             return;
         try {
             const layout = createBattleLayout(name, board, morale);
-            saveBattleLayout(window.localStorage, layout);
-            feedbackElement.textContent = `布局“${layout.name}”已保存。`;
+            const exists = readBattleLayouts(window.localStorage).some((saved) => saved.name === layout.name);
+            if (exists && !window.confirm(`布局“${layout.name}”已存在，确定要用当前战场更新吗？`))
+                return;
+            const updated = saveBattleLayout(window.localStorage, layout, exists);
+            feedbackElement.textContent = `布局“${layout.name}”已${updated ? '更新' : '保存'}。`;
         }
         catch (error) {
             reportLayoutError(error);
@@ -275,7 +287,7 @@ function initializeBattlefield() {
             ));
             if (heroPlaced && selectedFaction === 'player' && selection === 'hero') {
                 selection = 'warrior';
-                battlefield.setSelection(selection);
+                battlefield.setSelection(selection, selectedFaction);
             }
             clearUnitSelection();
             hoveredUnit = null;
@@ -345,7 +357,7 @@ function initializeBattlefield() {
         hoveredUnit = null;
         tooltipElement.hidden = true;
         showLogs(previous.logs);
-        battlefield.setSelection(selection);
+        battlefield.setSelection(selection, selectedFaction);
         battlefield.setMorale(morale);
         battlefield.updateBoard(board);
         updateOptions();
@@ -394,17 +406,20 @@ function initializeBattlefield() {
         const unit = board[selectedPosition.row][selectedPosition.col];
         const value = drawerPower.valueAsNumber;
         if (!Number.isFinite(value)) {
-            drawerPower.value = String(unit.power);
+            drawerPower.value = String(unit.faction === 'enemy' ? unit.threat ?? unit.power : unit.power);
             feedbackElement.textContent = '请输入有效数值。';
             return;
         }
-        if (unit.power !== value)
+        const currentValue = unit.faction === 'enemy' ? unit.threat ?? unit.power : unit.power;
+        if (currentValue !== value)
             saveHistory();
         unit.power = value;
+        if (unit.faction === 'enemy')
+            unit.threat = value;
         if (hoveredUnit === unit)
             tooltipPower.textContent = String(value);
         battlefield.refreshUnitStatBadges();
-        feedbackElement.textContent = `单位战斗力已更新为 ${value}。`;
+        feedbackElement.textContent = `单位${unit.faction === 'enemy' ? '威胁' : '战斗力'}已更新为 ${value}。`;
     });
     deleteUnitButton.addEventListener('click', () => {
         if (!selectedPosition || settling)

@@ -61,14 +61,14 @@ const HERO = {
 };
 
 const DEMO_ENEMIES = [
-    { row: 0, col: 0, profession: 'warrior' },
-    { row: 0, col: 2, profession: 'assassin' },
-    { row: 1, col: 1, profession: 'mage' },
-    { row: 1, col: 3, profession: 'special' },
-    { row: 2, col: 0, profession: 'mage' },
-    { row: 2, col: 2, profession: 'special' },
-    { row: 3, col: 1, profession: 'special' },
-    { row: 3, col: 3, profession: 'warrior' },
+    { row: 0, col: 0, profession: 'warrior', threat: 2 },
+    { row: 0, col: 2, profession: 'assassin', threat: 5 },
+    { row: 1, col: 1, profession: 'mage', threat: 5 },
+    { row: 1, col: 3, profession: 'special', threat: 5 },
+    { row: 2, col: 0, profession: 'mage', threat: 1 },
+    { row: 2, col: 2, profession: 'hero', threat: 9 },
+    { row: 3, col: 1, profession: 'special', threat: 5 },
+    { row: 3, col: 3, profession: 'warrior', threat: 3 },
 ];
 
 Object.assign(SudoFront, { PROFESSIONS, getProfession, SOLDIERS, HERO, DEMO_ENEMIES });
