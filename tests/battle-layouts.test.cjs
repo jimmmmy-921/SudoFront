@@ -30,6 +30,7 @@ test('保存并恢复双方单位、数值和士气，JSON 可独立使用', () 
   assert.deepEqual(restored[0][1], { id: 'layout-0-1', profession: 'mage', faction: 'enemy', power: -2, threat: 3.5 });
   assert.deepEqual(restored[3][2], { id: 'layout-3-2', profession: 'hero', faction: 'player', power: 7 });
   assert.equal(restored[1][1], null);
+  assert.equal(saved.cards.length, 5);
 });
 
 test('多个布局独立保存，同名布局仅在确认更新时覆盖', () => {
@@ -58,6 +59,8 @@ test('拒绝无效的坐标、重复格子和非有限数值', () => {
   assert.throws(() => boardFromLayout({ ...layout, units: [unit, unit] }));
   assert.throws(() => boardFromLayout({ ...layout, units: [{ ...unit, power: NaN }] }));
   assert.throws(() => boardFromLayout({ ...layout, morale: 0 }));
+  assert.throws(() => boardFromLayout({ ...layout, cards: [{ profession: 'unknown', power: 2 }] }));
+  assert.throws(() => boardFromLayout({ ...layout, cards: [{ profession: 'warrior', power: NaN }] }));
 });
 
 test('删除选中的布局并保留其他布局，缺失或损坏时不写入', () => {

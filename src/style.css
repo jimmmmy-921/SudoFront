@@ -298,6 +298,172 @@ body {
   min-width: 0;
 }
 
+.game-layout-list {
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: max(24px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
+}
+
+.saved-layout-list {
+  display: grid;
+  gap: 12px;
+  max-width: 640px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.saved-layout-name {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  padding: 16px 20px;
+  color: #333a40;
+  background: #f7f8f8;
+  border: 1px solid #c6cccf;
+}
+
+.saved-layout-item {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.saved-layout-edit {
+  flex: 0 0 auto;
+}
+
+.saved-layout-enter {
+  display: inline-flex;
+  align-items: center;
+}
+
+.saved-layout-empty {
+  padding: 16px 20px;
+  color: #626d74;
+  background: #f7f8f8;
+  border: 1px solid #c6cccf;
+}
+
+.card-editor-rows {
+  display: grid;
+  gap: 8px;
+  max-height: min(50vh, 360px);
+  overflow-y: auto;
+  margin-bottom: 12px;
+}
+
+.card-editor-row {
+  display: grid;
+  grid-template-columns: 1fr 96px;
+  gap: 8px;
+}
+
+.card-editor-row select,
+.card-editor-row input {
+  min-width: 0;
+  padding: 6px 8px;
+  font: inherit;
+}
+
+.hand-cards {
+  position: relative;
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  min-width: 0;
+  height: 176px;
+  padding-top: 28px;
+}
+
+.hand-card {
+  position: relative;
+  flex: 0 0 112px;
+  height: 154px;
+  margin-left: var(--card-overlap);
+  padding: 0;
+  color: #37434b;
+  background: linear-gradient(#fff, #f3f5f5);
+  border: 2px solid #aeb8bd;
+  border-radius: 8px;
+  box-shadow: 0 4px 10px rgb(35 45 52 / 22%);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  transform: translateY(var(--card-drop)) rotate(var(--card-tilt));
+  transform-origin: 50% 130%;
+  transition: transform 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.hand-card-name,
+.hand-card-power {
+  position: absolute;
+  z-index: 1;
+  top: 9px;
+  color: #37434b;
+  font-size: 12px;
+  line-height: 1;
+}
+
+.hand-card-name {
+  left: 9px;
+  max-width: 65px;
+  text-align: left;
+}
+
+.hand-card-power {
+  right: 9px;
+  display: grid;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  color: #fff;
+  background: #2469a6;
+  border-radius: 50%;
+  font-weight: 700;
+}
+
+.hand-card-model {
+  position: absolute;
+  inset: 22px 6px 2px;
+  display: block;
+  width: calc(100% - 12px);
+  height: calc(100% - 24px);
+  pointer-events: none;
+}
+
+.hand-card:hover:not(:disabled),
+.hand-card[aria-pressed='true'] {
+  z-index: 2;
+  border-color: #286a9c;
+  box-shadow: 0 8px 16px rgb(35 45 52 / 28%);
+  transform: translateY(-20px) rotate(0);
+}
+
+.hand-card:focus-visible {
+  z-index: 3;
+  outline: 3px solid #286a9c;
+  outline-offset: 3px;
+}
+
+.hand-card:disabled {
+  cursor: not-allowed;
+  filter: grayscale(0.35);
+  opacity: 0.72;
+}
+
+.hand-card-playing {
+  z-index: 4;
+  pointer-events: none;
+  opacity: 1;
+}
+
+.battle-layout .player-panel:has(.hand-cards) {
+  width: min(calc(100% - 24px), 700px);
+  align-items: flex-end;
+}
+
 @media (max-width: 1400px) {
   .enemy-panel {
     top: calc(max(16px, env(safe-area-inset-top)) + 54px);

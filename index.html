@@ -3,7 +3,29 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>SudoFront</title>
+    <title>SudoFront · 游戏布局</title>
+    <link rel="stylesheet" href="src/style.css" />
   </head>
-  <body></body>
+  <body>
+    <main class="game-layout-list" aria-label="游戏布局列表">
+      <ul id="saved-layouts" class="saved-layout-list"></ul>
+      <dialog id="card-editor-dialog" class="layout-dialog" aria-label="编辑布局手牌">
+        <label>
+          卡牌数量
+          <input id="card-count" type="number" min="0" step="1" />
+        </label>
+        <div id="card-editor-rows" class="card-editor-rows"></div>
+        <div class="layout-dialog-actions">
+          <button id="save-cards" class="clear-battlefield" type="button">保存</button>
+          <button id="close-card-editor" class="clear-battlefield" type="button">关闭</button>
+        </div>
+      </dialog>
+      <div id="feedback" class="visually-hidden" role="status" aria-live="polite"></div>
+    </main>
+    <script src="vendor/three.js"></script>
+    <script src="src/domain/board.js"></script>
+    <script src="src/content/units.js"></script>
+    <script src="src/ui/battle-layouts.js"></script>
+    <script src="src/ui/game-layout-list.js"></script>
+  </body>
 </html>

@@ -329,6 +329,7 @@ function createBattlefield(container, onCellActivate, onCellHover, portraitCanva
     let board = Array.from({ length: BOARD_SIZE }, () => Array.from({ length: BOARD_SIZE }, () => null));
     let selection = 'warrior';
     let selectionFaction = 'player';
+    let previewEnabled = true;
     let focusedCell = { row: 0, col: 0 };
     let hoveredCell = null;
     let selectedCell = null;
@@ -352,7 +353,7 @@ function createBattlefield(container, onCellActivate, onCellHover, portraitCanva
             highlight.visible = Boolean(isWinning || isHovered || isSelected || isFocused);
             highlight.material.color.set(isWinning ? '#e5b72f' : '#286a9c');
             highlight.material.opacity = isWinning ? 0.6 : (isSelected ? 0.4 : (isHovered ? 0.3 : 0.24));
-            placementIndicators[index].visible = !unit && result.valid;
+            placementIndicators[index].visible = previewEnabled && !unit && result.valid;
         });
         positionUnitStatBadges();
         renderer.render(scene, camera);
@@ -794,9 +795,10 @@ function createBattlefield(container, onCellActivate, onCellHover, portraitCanva
             refreshTiles();
         },
         renderPortrait,
-        setSelection(profession, faction = 'player') {
+        setSelection(profession, faction = 'player', enabled = true) {
             selection = profession;
             selectionFaction = faction;
+            previewEnabled = enabled;
             invalidMarker.visible = false;
             updatePlacementIndicators();
             refreshTiles();

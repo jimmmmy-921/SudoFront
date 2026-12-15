@@ -4,7 +4,7 @@
 
 ## 直接打开
 
-[index.html](./index.html) 是游戏入口，当前为空白。双击 [battletest.html](./battletest.html) 可打开现有战斗场地，无需安装依赖、联网或启动服务器。保持项目目录中的文件相对位置不变。
+[index.html](./index.html) 是游戏入口，展示当前浏览器保存的游戏布局；点击布局会打开 [gametest.html](./gametest.html) 进行测试。每个布局可通过“编辑卡牌”设置卡牌数量，并分别配置职业和战斗力；旧布局默认使用战士、刺客、法师、特殊和英雄各一张、战力均为 2。测试页不能直接添加或删除敌方单位，也不能修改单位数值，我方只能通过手牌部署；卡牌在底部重叠成扇形，选中卡牌会抬起并显示可放置位置。页面提供后撤和结算日志，后撤可恢复棋盘、手牌、士气及日志。双击 [battletest.html](./battletest.html) 仍可打开完整战场编辑页，无需安装依赖、联网或启动服务器。保持项目目录中的文件相对位置不变。
 
 开发时直接修改 JS、CSS 或 [模型代码](./src/three/models/)，保存后刷新 [battletest.html](./battletest.html) 或 [models.html](./models.html) 即可，**不需要 Node.js、开发服务器或打包**。所有单位都由本地 Three.js 代码生成，不再加载 GLB；[resource/](./resource/) 中的模型素材保留，但不参与游戏运行或打包。
 
@@ -81,7 +81,7 @@ scene.add(content);
 node scripts/build-game.cjs
 ```
 
-以 [battletest.html](./battletest.html) 为源生成 [game.html](./game.html)，内嵌全部 JavaScript、CSS、Three.js、TransformControls 和程序化模型代码。只需复制这一个 HTML，双击即可离线游玩，不需要服务器或项目其他文件。不改变空白的 [index.html](./index.html)。
+以 [battletest.html](./battletest.html) 为源生成 [game.html](./game.html)，内嵌全部 JavaScript、CSS、Three.js、TransformControls 和程序化模型代码。只需复制这一个 HTML，双击即可离线游玩，不需要服务器或项目其他文件，不改变布局列表入口 [index.html](./index.html)。
 
 [game.html](./game.html) 是分发快照，修改源码后只有需要更新这个单文件时才重新打包；开发使用 [battletest.html](./battletest.html)，无需打包。脚本不再读取 GLB 或生成模型数据脚本。可选输出路径：`node scripts/build-game.cjs /path/to/output.html`。
 

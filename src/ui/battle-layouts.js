@@ -4,11 +4,29 @@
 const SudoFront = globalThis.SudoFront;
 const { BOARD_SIZE, PROFESSIONS, createEmptyBoard } = SudoFront;
 const LAYOUTS_KEY = 'sudofront.battle-layouts';
+const DEFAULT_CARDS = [
+    { profession: 'warrior', power: 2 },
+    { profession: 'assassin', power: 2 },
+    { profession: 'mage', power: 2 },
+    { profession: 'special', power: 2 },
+    { profession: 'hero', power: 2 },
+];
+
+function layoutCards(layout) {
+    const cards = layout.cards ?? DEFAULT_CARDS;
+    if (!Array.isArray(cards) || cards.some((card) =>
+        !card ||
+        !PROFESSIONS.some((profession) => profession.id === card.profession) ||
+        !Number.isFinite(card.power)))
+        throw new Error('布局手牌数据无效。');
+    return cards.map((card) => ({ ...card }));
+}
 
 function boardFromLayout(layout) {
     if (!layout || layout.version !== 1 || typeof layout.name !== 'string' || !layout.name.trim() ||
         !Number.isFinite(layout.morale) || layout.morale < 1 || !Array.isArray(layout.units))
         throw new Error('布局数据格式无效。');
+    layoutCards(layout);
 
     const board = createEmptyBoard();
     let playerHeroes = 0;
@@ -31,7 +49,7 @@ function boardFromLayout(layout) {
     return board;
 }
 
-function createBattleLayout(name, board, morale) {
+function createBattleLayout(name, board, morale, cards = DEFAULT_CARDS) {
     const units = [];
     board.forEach((line, row) => line.forEach((unit, col) => {
         if (unit) {
@@ -42,7 +60,7 @@ function createBattleLayout(name, board, morale) {
             units.push(savedUnit);
         }
     }));
-    const layout = { version: 1, name: name.trim(), morale, units };
+    const layout = { version: 1, name: name.trim(), morale, units, cards: cards.map((card) => ({ ...card })) };
     boardFromLayout(layout);
     return layout;
 }
@@ -82,5 +100,5 @@ function deleteBattleLayout(storage, name) {
     return layouts;
 }
 
-Object.assign(SudoFront, { createBattleLayout, boardFromLayout, readBattleLayouts, saveBattleLayout, deleteBattleLayout });
+Object.assign(SudoFront, { createBattleLayout, boardFromLayout, layoutCards, readBattleLayouts, saveBattleLayout, deleteBattleLayout });
 })();
