@@ -56,16 +56,18 @@ function initializeGameTest() {
         const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
         renderer.outputColorSpace = SRGBColorSpace;
         renderer.setSize(canvas.width, canvas.height, false);
-        const model = createUnitModel(profession);
-        model.traverse((object) => {
-            if (!(object instanceof Mesh))
-                return;
-            for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
-                material.color.set('#2469a6');
-                material.metalness = 0;
-                material.roughness = 0.85;
-            }
-        });
+        const model = createUnitModel(profession, profession === 'assassin' ? { teamColor: '#2469a6' } : {});
+        if (profession !== 'assassin') {
+            model.traverse((object) => {
+                if (!(object instanceof Mesh))
+                    return;
+                for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
+                    material.color.set('#2469a6');
+                    material.metalness = 0;
+                    material.roughness = 0.85;
+                }
+            });
+        }
         scene.add(model);
         renderer.render(scene, camera);
         const image = canvas.toDataURL('image/png');

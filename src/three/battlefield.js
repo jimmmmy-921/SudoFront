@@ -389,8 +389,7 @@ function createBattlefield(container, onCellActivate, onCellHover, portraitCanva
         clearPlacementIndicators();
         for (let row = 0; row < BOARD_SIZE; row += 1) {
             for (let col = 0; col < BOARD_SIZE; col += 1) {
-                const indicator = createUnitModel(selection);
-                colorModel(indicator, selectionFaction);
+                const indicator = createFactionModel(selection, selectionFaction);
                 indicator.traverse((object) => {
                     if (!object.isMesh)
                         return;
@@ -414,8 +413,7 @@ function createBattlefield(container, onCellActivate, onCellHover, portraitCanva
         }
     }
     function addUnit(unit, position) {
-        const model = createUnitModel(unit.profession);
-        colorModel(model, unit.faction);
+        const model = createFactionModel(unit.profession, unit.faction);
         const scale = (unit.profession === 'hero' && unit.faction === 'player' ? 0.525 : 0.5) * CELL_SIZE;
         const x = (position.col - (BOARD_SIZE - 1) / 2) * CELL_SIZE;
         const z = (position.row - (BOARD_SIZE - 1) / 2) * CELL_SIZE;
@@ -602,6 +600,13 @@ function createBattlefield(container, onCellActivate, onCellHover, portraitCanva
             }
         });
     }
+    function createFactionModel(profession, faction) {
+        const teamColor = faction === 'enemy' ? '#802d35' : '#2469a6';
+        const model = createUnitModel(profession, profession === 'assassin' ? { teamColor } : {});
+        if (profession !== 'assassin')
+            colorModel(model, faction);
+        return model;
+    }
     function renderPortrait(profession, faction) {
         if (!portraitRenderer)
             portraitRenderer = new WebGLRenderer({ canvas: portraitCanvas, antialias: true, alpha: true });
@@ -614,8 +619,7 @@ function createBattlefield(container, onCellActivate, onCellHover, portraitCanva
             disposeModel(portraitModel);
             portraitScene.remove(portraitModel);
         }
-        portraitModel = createUnitModel(profession);
-        colorModel(portraitModel, faction);
+        portraitModel = createFactionModel(profession, faction);
         portraitModel.rotation.y = faction === 'enemy' ? Math.PI : 0;
         portraitScene.add(portraitModel);
         portraitRenderer.render(portraitScene, portraitCamera);

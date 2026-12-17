@@ -10,5 +10,5 @@
 - 页面不要展示任何没有描述输入的东西。
 
 ## 命令
-- 开发：直接双击 `battletest.html`；职业模型展示用 `models.html`。修改 JS、CSS 后保存并刷新，无需 Node.js、服务器或打包。
+- 开发：直接双击 `battletest.html`。修改 JS、CSS 后保存并刷新，无需 Node.js、服务器或打包。
 - 测试：`node --test tests/placement.test.cjs`（运行游戏不需要 Node.js）。

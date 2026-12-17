@@ -1,9 +1,10 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const vm = require('node:vm');
 
 require('../vendor/three.js');
 globalThis.SudoFront = {};
+globalThis.window = globalThis;
+globalThis.Models = {};
 require('../src/three/models/parts.js');
 require('../src/three/models/warrior.js');
 require('../src/three/models/assassin.js');
@@ -13,7 +14,7 @@ require('../src/three/models/hero.js');
 require('../src/three/models/index.js');
 
 const { Box3, Vector3 } = globalThis.THREE;
-const { createDefeatClip, createUnitModel, exportUnitModel } = globalThis.SudoFront;
+const { createDefeatClip, createUnitModel } = globalThis.SudoFront;
 
 function meshes(group) {
   const result = [];
@@ -32,8 +33,8 @@ function center(object) {
   return new Box3().setFromObject(object).getCenter(new Vector3());
 }
 
-test('各职业使用具有完整父子层级的 Bone 骨架', () => {
-  for (const profession of ['warrior', 'assassin', 'mage', 'special', 'hero']) {
+test('骨骼职业使用具有完整父子层级的 Bone 骨架', () => {
+  for (const profession of ['warrior', 'mage', 'special', 'hero']) {
     const model = createUnitModel(profession);
     for (const [name, parent] of [
       ['hips', null], ['torso', 'hips'], ['head', 'torso'],
@@ -47,6 +48,21 @@ test('各职业使用具有完整父子层级的 Bone 骨架', () => {
       assert.equal(bone.parent, parent ? model.getObjectByName(parent) : model, `${profession} ${name} 骨骼父级错误`);
     }
   }
+});
+
+test('刺客通过 pureJS3D 风格的颜色参数创建独立静态模型', () => {
+  const first = createUnitModel('assassin', { teamColor: '#2469a6' });
+  const second = createUnitModel('assassin', { teamColor: { value: '#802d35' } });
+  assert.ok(first.isGroup && second.isGroup);
+  assert.notEqual(first, second);
+  assert.equal(first.getObjectByName('head').isBone, undefined);
+  assert.ok(meshes(first).some((mesh) => mesh.material.color.getHexString() === '2469a6'));
+  assert.ok(meshes(second).some((mesh) => mesh.material.color.getHexString() === '802d35'));
+  assert.ok(meshes(first).some((mesh) => mesh.material.color.getHexString() === '728b81'));
+  assert.notEqual(meshes(first)[0].geometry, meshes(second)[0].geometry);
+  assert.notEqual(meshes(first)[0].material, meshes(second)[0].material);
+  globalThis.SudoFront.disposeModel(first);
+  globalThis.SudoFront.disposeModel(second);
 });
 
 test('各职业的关节可独立转动，装备跟随手部', () => {
@@ -106,8 +122,8 @@ test('特殊职业上身前倾，头部有两个角', () => {
   assert.ok(new Box3().setFromObject(body).getSize(new Vector3()).x > 0.55);
 });
 
-test('刺客和法师的肩部连接躯干和上臂', () => {
-  for (const profession of ['assassin', 'mage']) {
+test('法师的肩部连接躯干和上臂', () => {
+  for (const profession of ['mage']) {
     const model = createUnitModel(profession);
     const torso = model.getObjectByName('torso');
     const body = torso.children[0].children.find((object) => object.isMesh);
@@ -124,122 +140,36 @@ test('刺客和法师的肩部连接躯干和上臂', () => {
   }
 });
 
-test('各职业倒下动画驱动骨架及手持装备', () => {
+test('所有职业通过旋转根 Group 整体倾倒', () => {
   for (const profession of ['warrior', 'assassin', 'mage', 'special', 'hero']) {
     const model = createUnitModel(profession);
-    const hips = model.getObjectByName('hips');
-    const hand = model.getObjectByName(profession === 'special' ? 'left-hand' : 'right-hand');
-    const equipment = meshes(hand)[1];
-    const equipmentBefore = center(equipment);
+    const modelPart = meshes(model).at(-1);
+    const partBefore = center(modelPart);
     const mixer = new globalThis.THREE.AnimationMixer(model);
-    mixer.clipAction(createDefeatClip()).play();
-
+    mixer.clipAction(createDefeatClip(model)).play();
     mixer.update(0.6);
-
-    assert.ok(hips.rotation.x < 0, `${profession} 未倒下`);
-    assert.ok(hips.position.y < 0.4, `${profession} 未降低重心`);
-    assert.ok(center(equipment).distanceTo(equipmentBefore) > 0.01, `${profession} 装备未随倒下动作移动`);
+    assert.ok(model.rotation.x < 0, `${profession} 根 Group 未倾倒`);
+    assert.ok(center(modelPart).distanceTo(partBefore) > 0.01, `${profession} 模型部件未随根 Group 移动`);
     mixer.stopAllAction();
     mixer.uncacheRoot(model);
-  }
-});
-
-test('完整 JS 导出保留各职业的层级、节点变换、几何体和材质，并创建独立实例', () => {
-  for (const [profession, factoryName] of [
-    ['warrior', 'createWarriorModel'], ['assassin', 'createAssassinModel'],
-    ['mage', 'createMageModel'], ['special', 'createSpecialModel'], ['hero', 'createHeroModel'],
-  ]) {
-    const model = createUnitModel(profession);
-    model.position.set(0.1, 0.2, -0.3);
-    model.rotation.set(0.2, -0.3, 0.1);
-    model.scale.set(1.1, 0.9, 1.2);
-    const head = model.getObjectByName('head');
-    head.position.x += 0.08;
-    head.rotation.set(0.1, 0.3, -0.2);
-    const part = meshes(model)[0];
-    part.name = 'edited-part';
-    part.position.set(0.12, -0.04, 0.08);
-    part.rotation.set(0.2, -0.1, 0.3);
-    part.scale.set(1.2, -0.8, 0.9);
-    part.material.color.set('#23845a');
-    part.material.roughness = 0.35;
-    const context = { THREE: globalThis.THREE };
-    vm.runInNewContext(exportUnitModel(profession, model), context);
-    const first = context.SudoFront[factoryName]();
-    const second = context.SudoFront[factoryName]();
-    let originalCount = 0;
-    let exportedCount = 0;
-    model.traverse(() => originalCount++);
-    first.traverse(() => exportedCount++);
-    assert.equal(exportedCount, originalCount, `${profession} 导出遗漏节点`);
-    assert.equal(first.name, model.name);
-    for (const [original, exported] of [
-      [model, first], [head, first.getObjectByName('head')], [part, first.getObjectByName('edited-part')],
-    ]) {
-      assert.ok(original.position.distanceTo(exported.position) < 1e-10);
-      assert.ok(1 - Math.abs(original.quaternion.dot(exported.quaternion)) < 1e-10);
-      assert.ok(original.scale.distanceTo(exported.scale) < 1e-10);
-    }
-    const firstPart = first.getObjectByName('edited-part');
-    const secondPart = second.getObjectByName('edited-part');
-    assert.deepEqual(firstPart.geometry.attributes.position.array, part.geometry.attributes.position.array);
-    assert.equal(geometryType(firstPart), geometryType(part));
-    assert.equal(firstPart.material.color.getHex(), part.material.color.getHex());
-    assert.equal(firstPart.material.roughness, 0.35);
-    assert.ok(first.getObjectByName('head').isBone);
-    assert.equal(first.getObjectByName('head').parent, first.getObjectByName('torso'));
-    assert.notEqual(first.uuid, second.uuid);
-    assert.notEqual(firstPart.geometry.uuid, secondPart.geometry.uuid);
-    assert.notEqual(firstPart.material.uuid, secondPart.material.uuid);
-    const reexported = { THREE: globalThis.THREE };
-    vm.runInNewContext(exportUnitModel(profession, first), reexported);
-    const third = reexported.SudoFront[factoryName]();
-    const thirdPart = third.getObjectByName('edited-part');
-    assert.deepEqual(thirdPart.geometry.attributes.position.array, firstPart.geometry.attributes.position.array);
-    assert.ok(thirdPart.scale.equals(firstPart.scale));
-    assert.equal(geometryType(thirdPart), geometryType(firstPart));
-    firstPart.material.color.set('#802d35');
-    assert.equal(secondPart.material.color.getHex(), part.material.color.getHex());
-    let secondDisposed = false;
-    secondPart.geometry.addEventListener('dispose', () => { secondDisposed = true; });
-    secondPart.material.addEventListener('dispose', () => { secondDisposed = true; });
-    globalThis.SudoFront.disposeModel(first);
-    assert.equal(secondDisposed, false);
-    globalThis.SudoFront.disposeModel(second);
-    globalThis.SudoFront.disposeModel(third);
     globalThis.SudoFront.disposeModel(model);
   }
 });
 
-test('导出拒绝未知职业、非完整模型和不可序列化的节点变换', () => {
-  const model = createUnitModel('special');
-  assert.throws(() => exportUnitModel('invalid', model), /Unknown model profession/);
-  assert.throws(() => exportUnitModel('special', meshes(model)[0]), /complete profession model/);
-  model.getObjectByName('head').scale.x = Infinity;
-  assert.throws(() => exportUnitModel('special', model), /Invalid transform.*head/);
-  globalThis.SudoFront.disposeModel(model);
-});
-
-test('编辑后的骨骼姿势不会在倒下动画首帧被重置', () => {
-  const model = createUnitModel('special');
-  const hips = model.getObjectByName('hips');
-  const left = model.getObjectByName('left-arm');
-  const right = model.getObjectByName('right-arm');
-  hips.position.y = 0.6;
-  hips.rotation.x = 0.2;
-  left.rotation.z = 0.4;
-  right.rotation.z = -0.3;
+test('整组倒下动画从模型的当前根旋转开始', () => {
+  const model = createUnitModel('assassin');
+  model.rotation.x = 0.2;
   const mixer = new globalThis.THREE.AnimationMixer(model);
   mixer.clipAction(createDefeatClip(model)).play();
   mixer.update(0);
-  assert.ok(Math.abs(hips.position.y - 0.6) < 1e-6);
-  assert.ok(Math.abs(hips.rotation.x - 0.2) < 1e-6);
-  assert.ok(Math.abs(left.rotation.z - 0.4) < 1e-6);
-  assert.ok(Math.abs(right.rotation.z + 0.3) < 1e-6);
+  assert.ok(Math.abs(model.rotation.x - 0.2) < 1e-6);
   mixer.update(0.6);
-  assert.ok(hips.position.y < 0.6);
-  assert.ok(hips.rotation.x < 0.2);
+  assert.ok(model.rotation.x < 0.2);
   mixer.stopAllAction();
   mixer.uncacheRoot(model);
   globalThis.SudoFront.disposeModel(model);
+});
+
+test('未知职业会报告明确错误', () => {
+  assert.throws(() => createUnitModel('invalid'), /Unknown model profession/);
 });

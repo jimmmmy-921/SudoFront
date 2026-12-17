@@ -44,12 +44,12 @@ function bundlePage(filename, root = ROOT, ancestors = []) {
     }
 })();
 </script>` : '';
-    return html.replace('</body>', `${navigation}\n</body>`);
+    return html.replace(/^[ \t]*<\/body>/m, `${navigation}\n</body>`);
 }
 
 function buildGame(output = path.join(ROOT, 'game.html')) {
     const destination = path.resolve(output);
-    if (['battletest.html', 'models.html', 'index.html'].some((name) => destination === path.join(ROOT, name)))
+    if (['battletest.html', 'index.html'].some((name) => destination === path.join(ROOT, name)))
         throw new Error('Output must not overwrite a development page.');
     if (path.extname(destination).toLowerCase() !== '.html')
         throw new Error('Output must be an .html file.');

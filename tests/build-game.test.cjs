@@ -22,30 +22,16 @@ function assertInlined(html) {
         new vm.Script(match[1]);
 }
 
-test('单文件包含程序化模型、所有脚本样式及可离线打开的职业页', (t) => {
+test('单文件包含游戏脚本、pureJS3D 风格刺客模型及离线资源', (t) => {
     const directory = temporaryDirectory(t);
     const output = buildGame(path.join(directory, 'game.html'));
     const html = fs.readFileSync(output, 'utf8');
     assertInlined(html);
-    assert.ok(html.includes(fs.readFileSync(path.join(__dirname, '../src/three/models/special.js'), 'utf8').trim()));
-    const pages = JSON.parse(html.match(/const pages = (\{[^\n]+\});/)[1]);
-    const gallery = Buffer.from(pages['models.html'], 'base64').toString('utf8');
-    assertInlined(gallery);
-    assert.ok(gallery.includes('id="model-canvas"'));
-    assert.ok(gallery.includes('id="toggle-model-edit"'));
-    assert.ok(gallery.includes('id="model-node-tree"'));
-    assert.ok(gallery.includes('id="export-model-js"'));
-    assert.ok(gallery.includes('id="export-scene-js"'));
-    assert.ok(gallery.includes('id="model-inspector-fields"'));
-    assert.match(gallery, /class ObjectInspector/);
-    assert.match(gallery, /function exportEditedScene/);
-    assert.match(gallery, /function exportUnitModel/);
-    assert.match(gallery, /class ModelEditor/);
-    assert.match(gallery, /class TransformControls extends Controls/);
-    assert.ok(gallery.includes(fs.readFileSync(path.join(__dirname, '../src/three/models/special.js'), 'utf8').trim()));
-    assert.match(html, /URL\.createObjectURL\(new Blob/);
+    assert.ok(html.includes(fs.readFileSync(path.join(__dirname, '../src/three/models/assassin.js'), 'utf8').trim()));
+    assert.match(html, /window\.Models\.createAssassin/);
+    assert.doesNotMatch(html, /model-gallery|ObjectInspector|TransformControls|exportUnitModel|exportEditedScene/);
+    assert.doesNotMatch(html, /models\.html/);
     assert.match(html, /The MIT License/);
-    assert.doesNotMatch(html, /href="models\.html"/);
 });
 
 test('内嵌脚本中的 HTML 结束标签不会截断脚本或改变字符串', (t) => {

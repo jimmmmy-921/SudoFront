@@ -103,20 +103,9 @@ function disposeModel(model) {
 
 function createDefeatClip(model) {
     const times = [0, 0.35, 0.8];
-    const hips = model?.getObjectByName('hips');
-    const leftArm = model?.getObjectByName('left-arm');
-    const rightArm = model?.getObjectByName('right-arm');
-    if (model && (!hips?.isBone || !leftArm?.isBone || !rightArm?.isBone))
-        throw new Error('Defeat animation requires hips and both arm bones.');
-    const hipsRotation = hips ? hips.rotation.x : 0;
-    const hipsHeight = hips ? hips.position.y : 0.4;
-    const leftRotation = leftArm ? leftArm.rotation.z : 0;
-    const rightRotation = rightArm ? rightArm.rotation.z : 0;
+    const rotation = model?.rotation.x ?? 0;
     return new AnimationClip('defeat', 0.8, [
-        new NumberKeyframeTrack('hips.rotation[x]', times, [0, -0.55, -1.45].map((value) => hipsRotation + value)),
-        new NumberKeyframeTrack('hips.position[y]', times, [0, -0.06, -0.2].map((value) => hipsHeight + value)),
-        new NumberKeyframeTrack('left-arm.rotation[z]', times, [0, 0.3, 0.65].map((value) => leftRotation + value)),
-        new NumberKeyframeTrack('right-arm.rotation[z]', times, [0, -0.3, -0.65].map((value) => rightRotation + value)),
+        new NumberKeyframeTrack('.rotation[x]', times, [rotation, rotation - 0.45, rotation - 1.2]),
     ]);
 }
 
